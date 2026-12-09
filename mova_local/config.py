@@ -9,6 +9,10 @@ _REQUIRED = object()
 _TOPIC_UNSAFE = re.compile(r"[/+#\x00]")
 _DID = re.compile(r"-?[0-9]+")  # a DID can be negative (issue #1)
 _HOST_PORT = re.compile(r"[A-Za-z0-9.-]+:([0-9]{1,5})")  # hub_passthrough: host:port (PHASE2 C4)
+# The vendor cloud the robot and the integration were paired with (PROTOCOL §1): (API domain, robot shard, discovery
+# manufacturer). API host <region>.<domain>, robot broker <shard>.mt.<region>.<domain>. The built-in DNS log (seen())
+# shows the name a robot really asks for.
+VENDORS = {"mova": ("iot.mova-tech.com", "20000", "MOVA"), "dreame": ("iot.dreame.tech", "10000", "Dreame")}
 
 
 class ConfigError(ValueError):
@@ -32,6 +36,7 @@ class Config:
     device_uid: str = _opt("str?", "")
     device_model: str = _opt("str", "mova.vacuum.r2582a")
     region: str = _opt("str", "eu")
+    vendor: str = _opt(tuple(VENDORS), "mova")
     device_name: str = _opt("str", "MOVA V50 Ultra")
     mac: str = _opt("str?", "")
     device_ip: str = _opt("str?", "")
@@ -76,6 +81,18 @@ class Config:
     dns: str = _opt(("off", "on"), "off")  # PHASE2 D3: built-in DNS
     # other
     log_level: str = _opt(("debug", "info", "warning", "error"), "info")
+
+    @property
+    def api_domain(self):
+        return VENDORS[self.vendor][0]
+
+    @property
+    def robot_shard(self):
+        return VENDORS[self.vendor][1]
+
+    @property
+    def manufacturer(self):
+        return VENDORS[self.vendor][2]
 
 
 def _valid(kind, value):

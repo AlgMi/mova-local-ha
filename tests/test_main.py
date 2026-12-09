@@ -120,10 +120,15 @@ def test_bind_table_host_network_and_test_host(monkeypatch):
 
 def test_dns_names():
     names = entry.dns_names(wcfg())
-    assert names == [f"{entry.ROBOT_SHARD}.mt.eu.iot.mova-tech.com"]
+    assert names == ["20000.mt.eu.iot.mova-tech.com"]
     names = entry.dns_names(wcfg(hub=True, tx_product_key=PK, integration_api=True))
     assert "eu.iot.mova-tech.com" in names and f"{PK.lower()}.ap-bangkok.iothub.tencentdevices.com" in names
     assert set(entry.STUN_NAMES) <= set(names) and entry.GATEWAY_NAME in names and len(names) == len(set(names))
+
+
+def test_dns_names_dreame():
+    assert entry.dns_names(wcfg(vendor="dreame")) == ["10000.mt.eu.iot.dreame.tech"]
+    assert "eu.iot.dreame.tech" in entry.dns_names(wcfg(vendor="dreame", integration_api=True))
 
 
 def test_primary_ipv4_from_supervisor_network_info():

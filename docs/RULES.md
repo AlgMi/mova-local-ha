@@ -130,6 +130,7 @@ Option names are proposals. Defaults are the values that work for this robot.
 | `device_uid` | str? | `""` | uid presented to the integration (`masterUid`, status topic). Keep empty. |
 | `device_model` | str | `mova.vacuum.r2582a` | model in topics and the device record |
 | `region` | str | `eu` | region in topics, login reply, API host name |
+| `vendor` | list(mova\|dreame) | `mova` | cloud the robot was paired with (PROTOCOL.md §1): API domain, robot broker shard, discovery manufacturer. Dreame also needs `broker_port` 19973 |
 | `device_name` | str | `MOVA V50 Ultra` | name in the device record and discovery |
 | `mac` | str? | `""` | MAC in the device record (the integration can match on it) |
 | `device_ip` | str? | `""` | only this IP may connect as `device_*` (PROTOCOL.md §4.1) |

@@ -193,7 +193,7 @@ class Discovery:
 
     def _device(self, did):
         # inferred: entity names, manufacturer and icon; RULES §3 lists only the device block's fields
-        device = {"identifiers": [f"{BASE}_{did}"], "name": self.cfg.device_name, "manufacturer": "MOVA",
+        device = {"identifiers": [f"{BASE}_{did}"], "name": self.cfg.device_name, "manufacturer": self.cfg.manufacturer,
                   "model": self.cfg.device_model}
         if self.robot.firmware:
             device["sw_version"] = self.robot.firmware

@@ -272,7 +272,7 @@ def _discovery(tmp_path, photos):
     robot = SimpleNamespace(cache={}, firmware=None, on_event=lambda cb: None, polled=True)
     broker = SimpleNamespace(did=DID, robot_online=True)
     cfg = SimpleNamespace(device_name="MOVA V50", discovery_set="all", discovery_shadow=False,
-                          discovery_prefix="homeassistant", device_model="m", map_layout="",
+                          discovery_prefix="homeassistant", device_model="m", manufacturer="MOVA", map_layout="",
                           select_saved_map_before_room_clean=False)
     d = Discovery(cfg, broker, robot, Store(tmp_path), None, ctx=Context(robot), photos=photos)
     d._mode = "real"

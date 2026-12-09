@@ -24,6 +24,7 @@ def test_defaults_with_only_required(tmp_path):
     assert cfg.advertise_host == "203.0.113.10"
     assert cfg.device_model == "mova.vacuum.r2582a"
     assert cfg.region == "eu"
+    assert cfg.vendor == "mova" and cfg.manufacturer == "MOVA"
     assert cfg.broker_port == 19974
     assert cfg.api_port == 13267
     assert cfg.upload_http_port == 19980
@@ -85,7 +86,7 @@ def test_hub_passthrough_bad(tmp_path, value):
 @pytest.mark.parametrize("bad", [
     {"broker_port": True}, {"broker_port": "19974"}, {"broker_port": 0}, {"api_port": 70000},
     {"synthetic_iframe": "true"}, {"obstacle_photos": 1},
-    {"discovery_set": "everything"}, {"log_level": "trace"},
+    {"discovery_set": "everything"}, {"log_level": "trace"}, {"vendor": "xiaomi"}, {"vendor": ""},
     {"device_id": "unknown"}, {"device_id": 1000000001}, {"device_id": "10/1"}, {"device_id": "-"}, {"device_id": "1-2"},
     {"region": "e/u"}, {"device_model": "a+b"}, {"device_uid": "#"},
     {"camera_pin": 1234}, {"device_name": ""}, {"advertise_host": 5},

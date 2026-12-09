@@ -65,7 +65,7 @@ def test_configs_pin_the_entity_ids(tls_files, tmp_path):
 
 def test_slug_of_the_device_name():
     d = Discovery(SimpleNamespace(discovery_set="extras", discovery_prefix="homeassistant", device_name=" MOVA  V50 Ultra!",
-                                  device_model="m"), None, SimpleNamespace(firmware=None), None, None)
+                                  device_model="m", manufacturer="MOVA"), None, SimpleNamespace(firmware=None), None, None)
     ids = {v.get("default_entity_id") for v in d.configs(DID).values()}
     assert "sensor.mova_v50_ultra_schedules" in ids
 

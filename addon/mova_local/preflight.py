@@ -89,6 +89,7 @@ class Context:
     dns_port: int = 53
     dns_timeout: float = 2.0
     robot_wait: float = 0.0  # the page's D2 step 3 watch calls check_robot(stats, wait=180) itself
+    broker_port: int = 19974
 
 
 # ---------------------------------------------------------------- Python and PSK (C2)
@@ -396,7 +397,7 @@ async def check_certificate(cert_file, key_file, now=None):
 
 # ---------------------------------------------------------------- robot reachable (D2 step 3)
 
-async def check_robot(stats, wait=0.0, poll=1.0):
+async def check_robot(stats, wait=0.0, poll=1.0, broker_port=19974):
     """Reads the broker counters now, or watches up to `wait` seconds for the robot's CONNECT."""
     if stats is None:
         return Result("robot", False, "broker_not_running", "the robot broker is not running", {})
@@ -415,7 +416,7 @@ async def check_robot(stats, wait=0.0, poll=1.0):
         return Result("robot", False, "no_connect_packet",
                       "the robot completed TLS but sent no MQTT CONNECT that was accepted", detail)
     return Result("robot", False, "no_connection",
-                  "no connection from the robot: check its DNS answers and that a firewall does not block 19974",
+                  f"no connection from the robot: check its DNS answers and that a firewall does not block {broker_port}",
                   detail)
 
 
@@ -503,7 +504,7 @@ async def run_all(ctx):
         jobs.append(("dns", check_dns(ctx.resolver or default_gateway(), ctx.dns_names, ctx.expected_ip or ctx.advertise_host,
                                       port=ctx.dns_port, timeout=ctx.dns_timeout)))
     jobs += [("certificate", check_certificate(ctx.cert_file, ctx.key_file)),
-             ("robot", check_robot(ctx.broker_stats, wait=ctx.robot_wait)),
+             ("robot", check_robot(ctx.broker_stats, wait=ctx.robot_wait, broker_port=ctx.broker_port)),
              ("ha_mqtt", check_ha_mqtt(ctx.mqtt_probe)),
              ("entity_ids", check_entity_ids(ctx.entity_owner))]
     if hub is not None:

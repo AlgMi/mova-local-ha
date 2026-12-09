@@ -22,16 +22,18 @@ Companion files: `HA-INTEGRATION.md` (cloud API for the HA integration), `VIDEO.
 
 ## 1. DNS names to point at the add-on
 
-Local DNS overrides (exact names, no wildcards needed). Only rewrite the MOVA names below. Never rewrite `eu.iot.dreame.tech` when another Dreame device in the house still uses the real Dreame cloud [unverified].
+Local DNS overrides (exact names, no wildcards needed). Only rewrite the names of the robot's vendor (option `vendor`). Never rewrite `eu.iot.dreame.tech` when another Dreame device in the house still uses the real Dreame cloud [unverified].
 
 | Name | Points to | Used by | Port | Evidence |
 |---|---|---|---|---|
 | `<SHARD>.mt.<REGION>.iot.mova-tech.com` (seen: shard `20000`) | `<HA_IP>` | robot MQTT | 19974 (TLS) | [unverified] |
 | `<REGION>.iot.mova-tech.com` | `<HA_IP>` | HA integration HTTP API (account type MOVA) | 13267 (TLS) | [observed] |
+| `<SHARD>.mt.<REGION>.iot.dreame.tech` (seen: shard `10000`) | `<HA_IP>` | robot MQTT, Dreame | 19973 (TLS) | [observed] on `dreame.vacuum.r9419h` |
+| `<REGION>.iot.dreame.tech` | `<HA_IP>` | HA integration HTTP API (account type Dreame) | 13267 (TLS) | [observed] |
 | Tencent names (only for real-time video) | `<HUB_IP>` | robot's Tencent SDK | 8883, UDP 20002, 443 | see VIDEO.md §4 |
 
 Notes:
-- The robot learned its broker name and port (`bindDomain`) when it was paired with the vendor app. It keeps them. MOVA uses port 19974, Dreame uses 19973 [unverified].
+- The robot learned its broker name and port (`bindDomain`) when it was paired with the vendor app. It keeps them. MOVA uses port 19974, Dreame uses 19973 [observed on `dreame.vacuum.r9419h`].
 - Upload URLs given to the robot carry `<HA_IP>` directly, so they need no DNS [observed].
 - The robot's internet access should be blocked at the firewall once it is local, so it cannot reach the real cloud [unverified].
 - To return to the vendor cloud (firmware update, re-pair): disable the DNS overrides and power-cycle the robot. A Wi-Fi kick does not break an open TCP session to the real cloud [unverified].
