@@ -137,8 +137,9 @@ Push, robot to cloud, on `/status/...` [observed]:
    - Decode the value: map the URL-safe base64 alphabet back (`-`→`+`, `_`→`/`), pad, base64-decode, zlib-inflate (format in §7).
    - Skip if shorter than 27 bytes.
    - Overwrite bytes 0-1 (map id, little-endian) with the saved map's id.
-   - Re-encode: zlib (level 9) then standard base64. Leave every other byte alone [observed].
+   - Re-encode: zlib (default level; the integration only inflates, and the robot itself uses a fast level) then standard base64. Leave every other byte alone [observed].
    - Why: live P-frames carry a temporary map id, and the integration drops frames whose map id differs from the map it holds [observed].
+   - The live frame files `/0` and `/1` (§7) are served with the same rewrite (HA-INTEGRATION.md §3.10) [observed].
    - Saved map id = bytes 0-1 of the first decodable `mapstr[].map` blob in upload file `/9` (§7). If there is no saved map yet, forward unchanged. Re-read lazily until found [observed].
    - No `9.frame` file is needed [observed].
 4. Path collection (optional, feeds the synthetic I-frame in HA-INTEGRATION.md §5): from each live frame, read the JSON tail (after the pixel block) and its `tr` string. Append it to a persisted path string unless the string already ends with it. Keep the last 30,000 characters. Clear it when a new clean starts (siid 2 aiid 1) [observed].

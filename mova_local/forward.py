@@ -65,16 +65,21 @@ class Forward:
                     and isinstance(it.get("value"), str)):
                 continue
             self._collect(it["value"])
-            saved = self.saved_map()
-            if saved is None:
-                continue  # PROTOCOL §4.5 step 3: no saved map yet, forward unchanged
-            try:
-                new = frames.with_map_id(it["value"], saved.map_id)
-            except ValueError:
-                continue  # undecodable: forwarded unchanged, never dropped
+            new = self.with_saved_map_id(it["value"])
             if new != it["value"]:
                 it["value"], changed = new, True
         return json.dumps(msg, separators=(",", ":")).encode() if changed else payload
+
+    def with_saved_map_id(self, text):
+        """A live frame carrying the saved map's id (PROTOCOL §4.5 step 3). Unchanged while there is no saved map
+        and when the frame does not decode: forwarded as it came, never dropped."""
+        saved = self.saved_map()
+        if saved is None:
+            return text
+        try:
+            return frames.with_map_id(text, saved.map_id)
+        except ValueError:
+            return text
 
     def saved_map_file(self):
         """Path of the stored upload /9, or None while the DID is unknown."""

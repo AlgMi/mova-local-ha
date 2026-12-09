@@ -16,6 +16,7 @@ from .broker import RobotOffline
 from .guard import RELAY, Denied
 from .photos import Photos
 from .robot import RobotError
+from .uploads import is_live_object
 
 log = logging.getLogger(__name__)
 
@@ -228,7 +229,14 @@ class CloudApi:
         if path is None:
             return 404, {"error": "not found"}, {}
         # shortcut: whole file in memory; map files are small, stream it if large files are ever served here
-        return 200, path.read_bytes(), {}
+        data = path.read_bytes()
+        if is_live_object(name):
+            # PROTOCOL §4.5 step 3: the same map id as the pushed 6.1 frames, or the integration drops one source
+            try:
+                data = self.forward.with_saved_map_id(data.decode()).encode()
+            except ValueError:  # not text: served as stored
+                pass
+        return 200, data, {}
 
     # §3.11, §7
     async def _device_file(self, req):

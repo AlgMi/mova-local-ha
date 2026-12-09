@@ -57,7 +57,7 @@ def decode(text) -> Frame:
 
 def encode(frame: Frame) -> str:
     raw = _HEADER.pack(*astuple(frame)[:14]) + frame.pixels + frame.tail
-    return base64.b64encode(zlib.compress(raw, 9)).decode()
+    return base64.b64encode(zlib.compress(raw)).decode()
 
 
 def with_map_id(text, map_id) -> str:
@@ -72,4 +72,5 @@ def with_map_id(text, map_id) -> str:
     raw = _inflate(text)
     if len(raw) < HEADER_SIZE:
         return text
-    return base64.b64encode(zlib.compress(map_id.to_bytes(2, "little") + raw[2:], 9)).decode()
+    # zlib's default level: as small as 9 on a real frame in under half the time, and this runs on the event loop
+    return base64.b64encode(zlib.compress(map_id.to_bytes(2, "little") + raw[2:])).decode()

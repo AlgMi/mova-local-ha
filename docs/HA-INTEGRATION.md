@@ -134,6 +134,7 @@ See §8.
 ### 3.10 File fetch: `GET /files/<object name>`
 - Serves the stored upload. Strip anything from `&current=` onward if it landed in the path, and strip a leading `iot/tmp/000000/` [observed].
 - Contain the path under `uploads/` (resolve and compare). 404 if missing.
+- Live frame files (`/0`, `/1`, PROTOCOL.md §7) get the same map-id rewrite as pushed 6.1 frames (PROTOCOL.md §4.5 step 3). The integration fetches them for a 6.3 or 6.13 object name; with the robot's own map id there, it drops every frame from the other source [observed].
 - The integration accepts only HTTP 200 [Tasshack: protocol.py:1479-1481].
 
 ### 3.11 Device file (obstacle photos): `POST /file-bridge/user/getDeiviceFile`

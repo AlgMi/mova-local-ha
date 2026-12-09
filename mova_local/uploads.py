@@ -117,9 +117,14 @@ LIVE_OBJECTS = ("0", "1")  # PROTOCOL §7: live map frames. Live 06/12: the robo
 # edit, while a 6/1 request when docked gets no upload at all, so this is the only live frame a docked robot sends.
 
 
+def is_live_object(obj):
+    """A live map upload, ali_dreame/<uid>/<did>/0 or /1."""
+    return obj.startswith("ali_dreame/") and obj.rsplit("/", 1)[-1] in LIVE_OBJECTS
+
+
 def _live_frame(obj, path):
-    """The I-frame stored in a live map upload ali_dreame/<uid>/<did>/0 or /1, else None. Never raises."""
-    if not obj.startswith("ali_dreame/") or obj.rsplit("/", 1)[-1] not in LIVE_OBJECTS:
+    """The I-frame stored in a live map upload, else None. Never raises."""
+    if not is_live_object(obj):
         return None
     try:
         frame = frames.decode(path.read_text())

@@ -3,7 +3,7 @@ import asyncio
 import json
 import os
 
-from conftest import DID, Client
+from conftest import DID, Client, http_request
 from test_cloud_api import INTEGRATION, ROBOT_STATUS, SEND, api, app_ctx, command, ctrl, dumps, reply, run
 from test_frames import inflate, raw_frame, to_text
 
@@ -61,6 +61,27 @@ def test_only_map_id_bytes_change(tls_files, tmp_path):
             await c.publish(ROBOT_STATUS, push(live))
             assert inflate(values(await ha.recv())[0])[:2] == (9).to_bytes(2, "little")
             ha.close()
+    run(go())
+
+
+def test_served_live_frames_get_the_saved_map_id(tls_files, tmp_path):
+    async def go():
+        async with app_ctx(tls_files, tmp_path, robot=False) as (app, c, aport, _):
+            live_raw = raw_frame(map_id=5)
+            d = tmp_path / "uploads" / "ali_dreame" / DID
+            d.mkdir(parents=True)
+            for name, body in (("0", to_text(live_raw)), ("1", to_text(live_raw) + ",k"), ("8", to_text(live_raw))):
+                (d / name).write_text(body)
+
+            async def get(name):
+                status, _, body = await http_request(aport, "GET", f"/files/ali_dreame//{DID}/{name}&current=1")
+                assert status == 200
+                return body.decode()
+            assert await get("0") == to_text(live_raw)  # no saved map yet: served as stored
+            write_saved(tmp_path, saved_list(to_text(raw_frame(map_id=0x1234))))
+            assert inflate(await get("0")) == (0x1234).to_bytes(2, "little") + live_raw[2:]
+            assert await get("1") == to_text(live_raw) + ",k"  # encrypted: unchanged
+            assert await get("8") == to_text(live_raw)  # not a live object
     run(go())
 
 
