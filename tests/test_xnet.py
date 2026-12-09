@@ -233,6 +233,13 @@ def test_pull_stops_on_sigterm_and_closes(lan_loopback):
         got = await asyncio.wait_for(p.stdout.readexactly(20000), 10)
         await asyncio.sleep(1)  # the viewer stops reading: the pipe fills up
         p.send_signal(signal.SIGTERM)
+        # Not p.wait(): it also waits for stdout's EOF, which a paused stdout transport never delivers.
+        for _ in range(50):
+            if p.returncode is not None:
+                break
+            await asyncio.sleep(0.1)
+        assert p.returncode is not None, "pull did not exit within 5 s of SIGTERM"
+        await p.stdout.read()
         await asyncio.wait_for(p.wait(), 5)
         await asyncio.wait_for(d.closed, 2)  # the close reached the device
         return p.returncode, got, (await p.stderr.read()).decode()
