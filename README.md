@@ -102,7 +102,7 @@ You need:
 
 1. A certificate chain and key the robot accepts (see above).
 2. Local DNS overrides for the robot's cloud names, or the add-on's own DNS server (option `dns`).
-3. A router rule that keeps the robot off the internet (real-time video needs it).
+3. A router rule that keeps the robot off the internet (real-time video needs it). Block its traffic but keep its DNS working: the robot checks it is online by looking up well-known sites ([addon/README.md](addon/README.md#block-the-robots-internet-access)).
 4. Home Assistant OS or Supervised, and an MQTT broker. With `mqtt_host` empty the add-on asks the Supervisor for the Mosquitto broker add-on.
 
 No Supervisor (Home Assistant Container or Core)? Run it as a plain Docker container: [docs/DOCKER.md](docs/DOCKER.md).
