@@ -583,6 +583,24 @@ def test_stun_drops_datagrams_from_non_lan_non_robot_sources():
     assert t.sent[-1][1] == ("192.168.1.2", 7000)
 
 
+def test_robot_addr_is_the_newest_keepalive_and_goes_stale(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(stun.time, "monotonic", lambda: now[0])
+    agent, t = stun.Agent(device_ip="203.0.113.9"), _Sock()
+    local = ("192.0.2.5", 20002)
+    assert agent.robot_addr is None
+    agent.datagram(t, local, stun_req(), ("192.168.1.5", 4000))
+    assert agent.robot_addr is None
+    agent.datagram(t, local, stun_req(), ("203.0.113.9", 4001))
+    now[0] += 1
+    agent.datagram(t, local, stun_req() + bytes(8), ("203.0.113.9", 4002))
+    assert agent.robot_addr == ("203.0.113.9", 4001)
+    now[0] += stun.ROBOT_FRESH
+    assert agent.robot_addr is None
+    agent.datagram(t, local, stun_req(), ("203.0.113.9", 4003))
+    assert agent.robot_addr == ("203.0.113.9", 4003)
+
+
 def test_status_and_stop(tmp_path, hub_files):
     async def go():
         h = await started(make_cfg(tmp_path, hub_files))
