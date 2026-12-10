@@ -148,5 +148,22 @@ def _stream(f, size):
     return 200, httpd.Stream(read, close), {"Content-Type": "application/octet-stream", "Content-Length": str(size)}
 
 
+class Router:
+    """One upload port for several robots (extra_robots): a request goes to the Uploads whose device_ip is its peer,
+    else to the first robot's, which answers it exactly as it does alone."""
+
+    def __init__(self, first):
+        self.handlers = [first]
+
+    def add(self, handler):
+        self.handlers.append(handler)
+
+    async def handle(self, req):
+        peer = _peer_ip(req.peer or "")
+        own = next((h for h in self.handlers[1:] if peer is not None and h.device_ip and peer == _peer_ip(h.device_ip)),
+                   None)
+        return await (own or self.handlers[0]).handle(req)
+
+
 async def serve(host, port, uploads):
     return await httpd.serve(host, port, uploads.handle)

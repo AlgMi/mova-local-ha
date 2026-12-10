@@ -45,6 +45,9 @@ class Config:
     device_name: str = _opt("str", "MOVA V50 Ultra")
     mac: str = _opt("str?", "")
     device_ip: str = _opt("str?", "")
+    # more robots on this add-on (docs/MULTI-ROBOT.md): a JSON list, one object per extra robot with device_name and
+    # device_ip, and optionally device_model, device_id, device_uid and mac
+    extra_robots: str = _opt("str?", "")
     # network
     broker_port: int = _opt("port", 19974)
     api_port: int = _opt("port", 13267)
@@ -109,6 +112,88 @@ class Config:
         return VENDORS[self.vendor][3]
 
 
+EXTRA_KEYS = ("device_name", "device_ip", "device_model", "device_id", "device_uid", "mac")
+
+
+def _slug(name):
+    """discovery.slug (EXTRAS §4.1), kept here so config.py imports nothing of the add-on; a test keeps them equal."""
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+
+
+def _ip(text):
+    try:
+        return str(ipaddress.ip_address(text))
+    except ValueError:
+        return None
+
+
+def extra_entries(text):
+    """The extra_robots option as a list of dicts. Raises ConfigError; never echoes a value (R6)."""
+    if not text:
+        return []
+    try:
+        items = json.loads(text)
+    except ValueError:
+        raise ConfigError("extra_robots: must be a JSON list of objects") from None
+    if not isinstance(items, list):
+        raise ConfigError("extra_robots: must be a JSON list of objects")
+    errors = []
+    for n, item in enumerate(items, 1):
+        where = f"extra_robots[{n}]"
+        if not isinstance(item, dict):
+            errors.append(f"{where}: must be an object")
+            continue
+        if set(item) - set(EXTRA_KEYS):
+            errors.append(f"{where}: keys must be among {', '.join(EXTRA_KEYS)}")
+        if any(not isinstance(v, str) for v in item.values()):
+            errors.append(f"{where}: every value must be a string")
+            continue
+        if not item.get("device_name", "").strip():
+            errors.append(f"{where}: device_name is required")
+        if not _ip(item.get("device_ip", "")):
+            errors.append(f"{where}: device_ip is required and must be an IP address (it tells the robots apart)")
+        if item.get("device_id") and not _DID.fullmatch(item["device_id"]):
+            errors.append(f"{where}: device_id must be the decimal DID")
+        for name in ("device_uid", "device_model"):
+            if _TOPIC_UNSAFE.search(item.get(name, "")):
+                errors.append(f"{where}: {name} must not contain / + # or NUL (used in MQTT topics)")
+    if errors:
+        raise ConfigError("; ".join(errors))
+    return items
+
+
+def _extras_apart(values, items):
+    """Errors when two robots would share entity ids, an address or a DID."""
+    errors = []
+    slugs = [_slug(values.get("device_name", ""))] + [_slug(i["device_name"]) for i in items]
+    if len(set(slugs)) != len(slugs) or not all(slugs):
+        errors.append("extra_robots: every robot needs its own device_name (entity ids come from it)")
+    ips = [_ip(i["device_ip"]) for i in items] + ([_ip(values["device_ip"])] if values.get("device_ip") else [])
+    if len(set(ips)) != len(ips):
+        errors.append("extra_robots: every robot needs its own device_ip")
+    dids = [d for d in [values.get("device_id")] + [i.get("device_id") for i in items] if d]
+    if len(set(dids)) != len(dids):
+        errors.append("extra_robots: every robot needs its own device_id")
+    return errors
+
+
+def robot_configs(cfg):
+    """[cfg, then one Config per extra robot]. An extra robot runs with cfg's options and its own identity; what this
+    add-on runs once stays with the first robot: the hub and its rt_url, the album export, the camera PIN and a ledger
+    import. Each extra robot's photos go to a folder of their own under photo_export_dir."""
+    out = [cfg]
+    for item in extra_entries(cfg.extra_robots):
+        out.append(dataclasses.replace(
+            cfg, extra_robots="", device_name=item["device_name"].strip(), device_ip=item["device_ip"],
+            device_model=item.get("device_model") or cfg.device_model, device_id=item.get("device_id", ""),
+            device_uid=item.get("device_uid", ""), mac=item.get("mac", ""),
+            photo_export_dir=f"{cfg.photo_export_dir.rstrip('/')}/{_slug(item['device_name'])}",
+            robot_firmware="", album_export=False, album_iv="", camera_pin="", camera_pin_change=False,
+            camera_pin_remove=False, rt_url="", hub=False, hub_passthrough="", tx_product_key="", tx_device_name="",
+            tx_device_secret="", ledger_import_file=""))
+    return out
+
+
 def _valid(kind, value):
     if kind == "port":
         return type(value) is int and 1 <= value <= 65535
@@ -168,6 +253,11 @@ def load(path="/data/options.json") -> Config:
         errors.append("robot_firmware: must be empty or a version like 4.3.9_4676")
     if values.get("album_iv") and not re.fullmatch(r"[0-9a-fA-F]{32}", values["album_iv"]):
         errors.append("album_iv: must be empty or 32 hex characters")  # never echo the value (R6)
+    if values.get("extra_robots"):
+        try:
+            errors += _extras_apart(values, extra_entries(values["extra_robots"]))
+        except ConfigError as e:
+            errors.append(str(e))
     if errors:
         raise ConfigError("; ".join(errors))
     return Config(**values)

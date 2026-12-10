@@ -351,3 +351,93 @@ def test_first_robot_connect_reports_its_peer_once(tls_files):
             again = await Client.open(port, ROBOT)  # takeover
             assert again.connack.return_code == 0 and seen == ["127.0.0.1"]
     run(go())
+
+
+# ---- several robots on one listener (extra_robots) ----------------------------------------------------------------
+
+DID_B = "1000000002"  # placeholder
+ROBOT_B = f"device_{DID_B}"
+CTRL_B = f"/ctrl/{DID_B}/"
+STATUS_B = f"/status/{DID_B}/{UID}/{MODEL}/eu/"
+SPOOF, NOT_DID = "device client from an address other than device_ip", "device client id does not match the DID"
+
+
+def test_match_tells_robots_apart_by_address_then_did():
+    b = Broker(device_ip="192.0.2.10")  # both pinned, both DIDs still to learn
+    up = b.add_robot(device_ip="192.0.2.11")
+    first, second = b._slots
+    assert b._match("111", "192.0.2.11") == (second, None)  # the order robots connect in does not matter
+    second.did = "111"
+    assert b._match("222", "192.0.2.10") == (first, None)
+    first.did = "222"
+    assert b._match("222", "192.0.2.10") == (first, None) and b._match("111", "192.0.2.11") == (second, None)
+    assert b._match("111", "192.0.2.10") == (None, SPOOF)  # a robot's DID from the other robot's address
+    assert b._match("333", "192.0.2.10") == (None, NOT_DID)
+    assert b._match("222", "192.0.2.99") == (None, SPOOF)
+    assert b._match("x", "192.0.2.10") == (None, NOT_DID)
+    assert (b.did, up.did) == ("222", "111")
+
+
+def test_pinned_robot_never_takes_an_unpinned_robots_slot():
+    b = Broker()  # first robot: no device_ip, no device_id (the single-robot default)
+    b.add_robot(device_ip="192.0.2.11")
+    first, second = b._slots
+    assert b._match("111", "192.0.2.11") == (second, None)  # pinned here: its own slot, not the free first one
+    second.did = "111"
+    assert b._match("222", "192.0.2.10") == (first, None)
+
+
+def test_two_robots_share_one_listener(tls_files):
+    async def go():
+        b = Broker(DID)
+        view = b.add_robot(DID_B)
+        async with running(tls_files, broker=b) as (b, port):
+            got_a, got_b, states_a, states_b = [], [], [], []
+            b.on_robot_publish(lambda t, p: got_a.append(t))
+            view.on_robot_publish(lambda t, p: got_b.append(t))
+            b.on_robot_state(states_a.append)
+            view.on_robot_state(states_b.append)
+            ra = await Client.open(port, ROBOT)
+            rb = await Client.open(port, ROBOT_B)
+            assert ra.connack.return_code == 0 and rb.connack.return_code == 0
+            assert b.robot_online and view.robot_online and states_a == states_b == [True]
+            await ra.subscribe(CTRL)
+            await rb.subscribe(CTRL_B)
+            # each robot's publishes reach its own handlers only
+            await ra.publish(STATUS, b"{}")
+            await rb.publish(STATUS_B, b"{}")
+            await asyncio.sleep(0.05)
+            assert got_a == [STATUS] and got_b == [STATUS_B]
+            # each side writes to its own robot only, on its own DID only
+            view.send_to_robot(CTRL_B, b"b")
+            assert (await rb.recv()).payload == b"b"
+            await ra.nothing()
+            b.send_to_robot(CTRL, b"a")
+            assert (await ra.recv()).payload == b"a"
+            await rb.nothing()
+            with pytest.raises(ValueError):
+                view.send_to_robot(CTRL, b"x")
+            # a third DID is refused; one robot leaving keeps the other online
+            third = await Client.open(port, "device_1000000003")
+            assert third.connack.return_code == 5
+            rb.writer.write(m.build_disconnect())
+            await rb.closed()
+            await asyncio.sleep(0.05)
+            assert b.robot_online and not view.robot_online
+            assert states_a == [True] and states_b == [True, False]
+    run(go())
+
+
+def test_robot_publishes_are_not_sent_to_other_robots(tls_files):
+    async def go():
+        b = Broker(DID, integration_api=True)
+        b.add_robot(DID_B)
+        async with running(tls_files, broker=b) as (b, port):
+            ra = await Client.open(port, ROBOT)
+            rb = await Client.open(port, ROBOT_B)
+            await ra.subscribe("#")
+            await rb.subscribe("#")
+            assert b.send_to_subscribers(STATUS, b"push") == 0  # robots are never subscribers
+            await ra.nothing()
+            await rb.nothing()
+    run(go())

@@ -709,3 +709,54 @@ def test_album_export_without_photo_export_does_not_run(tls_files, tmp_path):
         finally:
             await entry.stop(app)
     run(go())
+
+
+# ---------------------------------------------------------------- extra_robots: two robots, one add-on
+
+DID_B = "1000000002"  # placeholder
+
+
+def test_two_robots_on_one_add_on(tls_files, tmp_path):
+    extra = json.dumps([{"device_name": "Robot up", "device_ip": "127.0.0.1", "device_id": DID_B,
+                         "device_model": "mova.vacuum.r2582c"}])
+
+    async def go():
+        app = await entry.start(wcfg(tls_files, device_name="Robot down", extra_robots=extra, photo_export=False),
+                                tmp_path, "127.0.0.1")
+        try:
+            [up] = app.extra
+            assert (up.cfg.device_name, up.broker.did, app.broker.did) == ("Robot up", DID_B, DID)
+            assert up.store.root == tmp_path / "robots" / "robot_up" and app.store.root == tmp_path
+            assert up.robot.providers and up.ctx is not None and not up.cfg.hub
+            bport = app.broker._server.sockets[0].getsockname()[1]
+            stats = entry.BrokerStats(app)
+            down = await Client.open(bport, f"device_{DID}")
+            assert app.broker.robot_online and not up.broker.robot_online and not stats.robot_connected
+            robot_up = await Client.open(bport, f"device_{DID_B}")
+            assert robot_up.connack.return_code == 0 and up.broker.robot_online and stats.robot_connected
+            # each robot's commands go to that robot only
+            await robot_up.subscribe(f"/ctrl/{DID_B}/#")
+            await down.subscribe(f"/ctrl/{DID}/#")
+            up.broker.send_to_robot(f"/ctrl/{DID_B}/x", b"up")
+            assert (await robot_up.recv()).payload == b"up"
+            await down.nothing()
+            # uploads from the extra robot's address reach its own handler
+            req = SimpleNamespace(peer="127.0.0.1", method="GET", path="/")
+            assert await app.uploads_router.handle(req) == (200, "ok", {"Allow": entry.uploads.ALLOW})
+            assert app.uploads_router.handlers == [app.uploads_handler, up.uploads_handler]
+            down.writer.close()
+            robot_up.writer.close()
+        finally:
+            await entry.stop(app)
+    run(go())
+
+
+def test_one_robot_has_no_extras(tls_files, tmp_path):
+    async def go():
+        app = await entry.start(wcfg(tls_files), tmp_path, "127.0.0.1")
+        try:
+            assert app.extra == [] and len(app.broker._slots) == 1
+            assert not (tmp_path / "robots").exists()
+        finally:
+            await entry.stop(app)
+    run(go())

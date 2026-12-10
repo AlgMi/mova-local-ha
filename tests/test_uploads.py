@@ -276,3 +276,22 @@ def test_uploads_from_anyone_without_device_ip_warn_once(tmp_path, caplog):
     with caplog.at_level("WARNING", logger="mova_local.uploads"):
         run(go())
     assert sum("device_ip not set" in r.getMessage() for r in caplog.records) == 1
+
+
+def test_router_sends_each_robot_to_its_own_handler():
+    import asyncio
+    from types import SimpleNamespace
+    from mova_local.uploads import Router
+
+    class H:
+        def __init__(self, name, ip):
+            self.name, self.device_ip = name, ip
+
+        async def handle(self, req):
+            return self.name
+
+    r = Router(H("down", "192.0.2.10"))
+    r.add(H("up", "192.0.2.11"))
+    ask = lambda peer: asyncio.run(r.handle(SimpleNamespace(peer=peer)))  # noqa: E731
+    assert (ask("192.0.2.11"), ask("::ffff:192.0.2.11"), ask("192.0.2.10"), ask("192.0.2.99"), ask(None)) == \
+        ("up", "up", "down", "down", "down")

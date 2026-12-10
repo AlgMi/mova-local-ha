@@ -126,7 +126,7 @@ The debug endpoint has no password. It answers only through Home Assistant ingre
 
 ## Known limits
 
-- One robot and one firmware tested (V50 Ultra, 4.3.9).
+- One firmware tested (V50 Ultra, 4.3.9). Several robots on one add-on: option `extra_robots`.
 - No firmware updates while the robot is local.
 - No real-time video during Do Not Disturb. After an add-on restart, video takes two to six minutes to come back, and now and then a stream opens with no picture.
 - Undoing a room type does not last: the robot puts the old type back after the next clean. Restoring a map backup is the real undo.
@@ -185,6 +185,7 @@ No. The add-on publishes its own entities. Version 0.1 used [Tasshack dreame-vac
 | [addon/README.md](addon/README.md) | Install, certificate files, DNS names, options |
 | [docs/TESTED.md](docs/TESTED.md) | What was tested on the robot, what wasn't, known limits |
 | [docs/PHOTOS.md](docs/PHOTOS.md) | Photo and album export, NAS setup |
+| [docs/MULTI-ROBOT.md](docs/MULTI-ROBOT.md) | Several robots on one add-on |
 | [docs/VIDEO.md](docs/VIDEO.md) | Clips, real-time video and the hub |
 | [docs/ENTITIES.md](docs/ENTITIES.md) | The Home Assistant entities |
 | [docs/EXTRAS.md](docs/EXTRAS.md) | Schedules, voice packs, speech and other extras |

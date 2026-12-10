@@ -224,7 +224,8 @@ async def request_frame(app, key):
 
 class BrokerStats:
     """preflight.BrokerStats over the S0 counters, filtered to the robot's peer: device_ip when pinned, else the peer
-    of the first robot CONNECT, else every peer (only the robot dials 19974 while integration_api is off)."""
+    of the first robot CONNECT, else every peer (only the robot dials 19974 while integration_api is off).
+    With extra_robots: connected when every robot is; the counters are those of the robots still missing."""
 
     def __init__(self, app):
         self.app = app
@@ -232,7 +233,12 @@ class BrokerStats:
     def _rows(self):
         counters = self.app.broker.peer_counters()
         ip = self.app.cfg.device_ip or self.app.robot_peer
-        return [counters.get(ip, {})] if ip else list(counters.values())
+        extra = getattr(self.app, "extra", ())
+        if not extra:
+            return [counters.get(ip, {})] if ip else list(counters.values())
+        robots = [(ip, self.app.broker.robot_online)] + [(x.cfg.device_ip, x.broker.robot_online) for x in extra]
+        waiting = [i for i, online in robots if not online] or [i for i, _ in robots]
+        return [counters.get(i, {}) for i in waiting] if all(waiting) else list(counters.values())
 
     @property
     def tcp_accepted(self):
@@ -244,7 +250,7 @@ class BrokerStats:
 
     @property
     def robot_connected(self):
-        return self.app.broker.robot_online
+        return self.app.broker.robot_online and all(x.broker.robot_online for x in getattr(self.app, "extra", ()))
 
 
 class HubCheck:
@@ -317,6 +323,22 @@ def entity_owner(cfg, did):
     return owner
 
 
+def entity_owners(app):
+    """entity_owner for every robot: the first platform holding one of their sensor.<P>_state, else None."""
+    owners = [entity_owner(app.cfg, app.broker.did)] + [entity_owner(x.cfg, x.broker.did)
+                                                         for x in getattr(app, "extra", ())]
+    if len(owners) == 1:
+        return owners[0]
+
+    async def owner():
+        for one in owners:
+            held = await one()
+            if held is not None:
+                return held
+        return None
+    return owner
+
+
 async def run_preflight(app):
     """(preflight.Context, [Result.as_dict()]) for the page."""
     cfg = app.cfg
@@ -326,7 +348,7 @@ async def run_preflight(app):
         bind_host=cfg.bind_host, dns_names=dns_names(cfg), dns_overrides=dns_overrides(cfg), cert_file=cfg.tls_cert_file,
         key_file=cfg.tls_key_file,
         broker_stats=None if app.setup_mode else BrokerStats(app), mqtt_probe=mqtt_probe(cfg),
-        entity_owner=entity_owner(cfg, app.broker.did), hub=HubCheck(app) if app.hub is not None else None)
+        entity_owner=entity_owners(app), hub=HubCheck(app) if app.hub is not None else None)
     busy = app.camera.viewers > 0
     results = await preflight.run_all(ctx)
     held = [r for r in app.port_results if (r.detail.get("port"), r.detail.get("proto")) in app.held]
@@ -427,6 +449,100 @@ async def start_dns(cfg, names, bind):
         return None, type(e).__name__
 
 
+# ---------------------------------------------------------------- one robot's live map, more robots
+
+def _live_map(owner, forward, broker, tasks):
+    """owner.take_frame, the map refresh after a 6/2 edit and the live-frame hook of one robot (F5, F6, F7): a new live
+    frame becomes forward.live and owner.ctx.map. owner is the app (first robot) or an extra robot's namespace."""
+    last = [None]
+
+    def take_frame(frame):
+        """A new live frame: forward.live and ctx.map (F5, F6, F7 read them)."""
+        forward.live = last[0] = frame
+        try:
+            owner.ctx.map = map_model(owner.ctx.map, frame)
+        except Exception as e:  # robot data: a frame the model cannot read must not stop the broker
+            log.warning("map model not updated: %s", type(e).__name__)
+    owner.take_frame = take_frame
+
+    async def refresh_after_edit():
+        await asyncio.sleep(EDIT_REFRESH_DELAY)
+        try:
+            await request_frame(owner, ("map_refresh",))  # own rate key: the page's button is not answered 429
+        except (RateLimited, *web.ROBOT_ERRORS) as e:
+            log.info("map refresh after an edit: %s", type(e).__name__)
+
+    def on_map_edit():
+        task = asyncio.get_running_loop().create_task(refresh_after_edit())
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+    owner.ctx.on_map_edit = on_map_edit
+
+    def on_publish(topic, payload):  # registered after Forward's: forward.live is this push's frame
+        if forward.live is not None and forward.live is not last[0]:
+            take_frame(forward.live)
+    broker.on_robot_publish(on_publish)
+    return take_frame
+
+
+def robot_store(root, cfg):
+    """An extra robot's own /data folder (DID, events, uploads, map vault): /data/robots/<device_name as in its
+    entity ids>. Renaming the robot starts a new folder."""
+    return Store(os.path.join(root, "robots", config._slug(cfg.device_name)))
+
+
+def _extra_robot(app, cfg, store, setup_mode):
+    """One extra robot's parts on its own BrokerView of the shared broker: robot, map, uploads, every provider that
+    gives Home Assistant entities, photo export. The ingress pages, the hub, the album export, TTS and the integration
+    API stay with the first robot (config.robot_configs)."""
+    did = cfg.device_id or store.did()  # R7: configured, else persisted on first sight
+    broker = app.broker.add_robot(did, cfg.device_ip, learn_did=None if cfg.device_id else store.set_did)
+    store.album_enabled = False  # R22: the album export is the first robot's only
+    guard = Guard(store, advertise_host=cfg.advertise_host, upload_port=cfg.upload_http_port)
+    robot = Robot(broker, guard, cfg)
+    robot.firmware, robot.remember_firmware = store.last_firmware() or None, store.remember_firmware
+    store.firmware = lambda: robot.firmware  # R22: pwd_proven holds for this firmware only
+    camera = Camera(robot, store, cfg.camera_pin, cfg.rt_url)
+    forward = Forward(broker, store, cfg.device_uid, cfg.device_model, cfg.region)
+    robot.on_properties(forward.push_properties)
+    robot.on_event(store.append_event)
+    vault = mapvault.Vault(store)
+    sel = functools.partial(rooms.selected_map_id, forward.saved_map_file)
+    model = functools.partial(rooms.selected_model, forward.saved_map_file)
+    edit = mapedit.MapEdit(guard, store, vault, forward.saved_map_file, lambda: forward.live, cfg.advertise_host,
+                           cfg.upload_http_port, destructive_enabled=cfg.map_destructive)
+    # start()'s providers in the same order (on a shared suffix the first provider wins), without the ingress ones
+    providers = [
+        tasks.Tasks(),
+        station.Station(robot, store),
+        settings.Settings(),
+        robot_gallery := gallery.Gallery(store, forward.saved_map_file, cfg.obstacle_photos),
+        rooms.Rooms(store, sel, model),
+        edit,
+        shortcuts.Shortcuts(guard, store, sel, model),
+        cruise.Cruise(sel),
+        FillLight(camera),
+        teasepet.TeasePet(),
+        takephoto.TakePhoto(camera, lambda: robot.connected_at, None),
+    ]
+    robot.providers = tuple(providers)
+    x = SimpleNamespace(cfg=cfg, store=store, broker=broker, guard=guard, robot=robot, camera=camera, forward=forward,
+                        ctx=MapContext(robot, providers), discovery=None, photo_export=None)
+    take_frame = _live_map(x, forward, broker, app.tasks)
+    x.uploads_handler = uploads.Uploads(store, cfg.device_ip, vault=vault, on_frame=take_frame)
+    x.extras = extras.Extras(robot, store, map_id=sel)
+    x.extras.live = lambda: forward.live
+    if cfg.photo_export and not setup_mode:
+        x.photo_export = photo_export.PhotoExport(
+            store, robot_gallery, cfg.photo_export_dir, online=lambda: broker.robot_online, saved=forward.saved_map,
+            connected_at=lambda: robot.connected_at, request_map=functools.partial(request_frame, x, ("photo_export",)))
+        task = asyncio.get_running_loop().create_task(x.photo_export.run(x.ctx))
+        app.tasks.add(task)
+        task.add_done_callback(app.tasks.discard)
+    log.info("extra robot added: %s", cfg.device_name)
+    return x
+
+
 # ---------------------------------------------------------------- start and stop
 
 async def start(cfg, root, host=None):
@@ -513,34 +629,7 @@ async def start(cfg, root, host=None):
     app.ctx = ctx = MapContext(robot, providers)
     app.api = cloud_api.CloudApi(cfg, broker, robot, forward, store)
 
-    last = [None]
-
-    def take_frame(frame):
-        """A new live frame: forward.live and ctx.map (F5, F6, F7 read them)."""
-        forward.live = last[0] = frame
-        try:
-            ctx.map = map_model(ctx.map, frame)
-        except Exception as e:  # robot data: a frame the model cannot read must not stop the broker
-            log.warning("map model not updated: %s", type(e).__name__)
-    app.take_frame = take_frame
-
-    async def refresh_after_edit():
-        await asyncio.sleep(EDIT_REFRESH_DELAY)
-        try:
-            await request_frame(app, ("map_refresh",))  # own rate key: the page's button is not answered 429
-        except (RateLimited, *web.ROBOT_ERRORS) as e:
-            log.info("map refresh after an edit: %s", type(e).__name__)
-
-    def on_map_edit():
-        task = asyncio.get_running_loop().create_task(refresh_after_edit())
-        app.tasks.add(task)
-        task.add_done_callback(app.tasks.discard)
-    ctx.on_map_edit = on_map_edit
-
-    def on_publish(topic, payload):  # registered after Forward's: forward.live is this push's frame
-        if forward.live is not None and forward.live is not last[0]:
-            take_frame(forward.live)
-    broker.on_robot_publish(on_publish)
+    take_frame = _live_map(app, forward, broker, app.tasks)
 
     def on_robot_peer(ip):
         app.robot_peer = ip
@@ -549,6 +638,9 @@ async def start(cfg, root, host=None):
             app.tasks.add(task)
             task.add_done_callback(app.tasks.discard)
     broker.on_robot_peer(on_robot_peer)
+    # extra robots' slots exist before the listener opens, so no robot is refused while start() runs
+    app.extra = [_extra_robot(app, xcfg, robot_store(root, xcfg), setup_mode)
+                 for xcfg in config.robot_configs(cfg)[1:]]
 
     if not setup_mode:
         await broker.start(where["broker"], cfg.broker_port, tls)  # R11: listen on the robot's port directly
@@ -557,7 +649,8 @@ async def start(cfg, root, host=None):
             app.api_server = await cloud_api.serve(where["api"], cfg.api_port, app.api, tls)
             app.held.add((cfg.api_port, "tcp"))
         app.uploads_handler = uploads.Uploads(store, cfg.device_ip, vault=vault, on_frame=take_frame)
-        app.uploads = await uploads.serve(where["uploads"], cfg.upload_http_port, app.uploads_handler)  # plain HTTP
+        app.uploads_router = uploads.Router(app.uploads_handler)  # extra robots' uploads join it below
+        app.uploads = await uploads.serve(where["uploads"], cfg.upload_http_port, app.uploads_router)  # plain HTTP
         app.held.add((cfg.upload_http_port, "tcp"))
         if cfg.hub:
             app.hub = await start_hub(cfg, where["hub_mqtt"])
@@ -606,12 +699,26 @@ async def start(cfg, root, host=None):
                                   photos=app.photo_export)
         app.extras.rooms = app.discovery._room_ids  # F9: room schedules need the map's room ids
         app.discovery.start()
+    for x in app.extra:
+        if app.uploads is not None:
+            app.uploads_router.add(x.uploads_handler)
+        if cfg.mqtt_host and not setup_mode:
+            x.discovery = Discovery(x.cfg, x.broker, x.robot, x.store, x.extras, voices.Voices(x.robot, x.cfg),
+                                    x.forward, ctx=x.ctx, photos=x.photo_export)
+            x.extras.rooms = x.discovery._room_ids
+            x.discovery.start()
     return app
 
 
 async def stop(app):
     await app.say.stop()  # its shielded intercom end and viewer close run before the camera stops
     await app.camera.stop()  # before the broker: its final interupt must still reach the robot (R8)
+    for x in getattr(app, "extra", ()):
+        await x.camera.stop()
+        if x.discovery is not None:
+            await x.discovery.stop()
+        else:
+            await x.ctx.commands.stop()
     if app.discovery is not None:
         await app.discovery.stop()
     else:

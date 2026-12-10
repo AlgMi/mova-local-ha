@@ -138,3 +138,79 @@ def test_unknown_keys_ignored(tmp_path):
 
 def test_negative_device_id(tmp_path):
     assert load(write(tmp_path, {**REQUIRED, "device_id": "-1234567890"})).device_id == "-1234567890"  # issue #1
+
+
+# ---- extra_robots (several robots on one add-on) -----------------------------------------------------------------
+
+from mova_local.config import _slug, extra_entries, robot_configs  # noqa: E402
+from mova_local.discovery import slug  # noqa: E402
+
+UP = {"device_name": "V50 Ultra Complete up", "device_ip": "192.0.2.11"}
+
+
+def extra(tmp_path, items, **kw):
+    return load(write(tmp_path, {**REQUIRED, "device_name": "V50 Ultra Complete down", "device_ip": "192.0.2.10",
+                                 "extra_robots": json.dumps(items), **kw}))
+
+
+def test_extra_robots_default_is_one_robot(tmp_path):
+    cfg = load(write(tmp_path, REQUIRED))
+    assert cfg.extra_robots == "" and robot_configs(cfg) == [cfg]
+
+
+def test_extra_robot_gets_its_own_identity_and_the_shared_options(tmp_path):
+    cfg = extra(tmp_path, [{**UP, "device_id": "1000000002", "mac": "54:a0:ab:00:00:02"}], region="us", hub=True,
+                album_export=True, camera_pin="1234", robot_firmware="4.3.9_4676", photo_export=True,
+                tx_product_key="PK", tx_device_name="DN", rt_url="http://127.0.0.1:18080/live.flv")
+    first, up = robot_configs(cfg)
+    assert first is cfg
+    assert (up.device_name, up.device_ip, up.device_id, up.mac) == (UP["device_name"], "192.0.2.11", "1000000002",
+                                                                  "54:a0:ab:00:00:02")
+    assert (up.region, up.tls_cert_file, up.mqtt_port, up.device_model) == ("us", cfg.tls_cert_file, 1883,
+                                                                              cfg.device_model)
+    assert up.photo_export and up.photo_export_dir == "/media/mova/photos/v50_ultra_complete_up"
+    # what the add-on runs once stays with the first robot
+    assert not (up.hub or up.album_export or up.camera_pin or up.robot_firmware or up.rt_url or up.tx_product_key
+                or up.extra_robots)
+
+
+def test_extra_robot_model_can_differ(tmp_path):
+    cfg = extra(tmp_path, [{**UP, "device_model": "mova.vacuum.r2525a"}])
+    assert robot_configs(cfg)[1].device_model == "mova.vacuum.r2525a"
+
+
+@pytest.mark.parametrize("text, why", [
+    ("not json", "JSON list"), ('{"device_name": "x"}', "JSON list"), ("[1]", "must be an object"),
+    ('[{"device_ip": "192.0.2.11"}]', "device_name is required"),
+    ('[{"device_name": "Up"}]', "device_ip is required"),
+    ('[{"device_name": "Up", "device_ip": "upstairs.lan"}]', "device_ip is required"),
+    ('[{"device_name": "Up", "device_ip": "192.0.2.11", "device_id": "abc"}]', "decimal DID"),
+    ('[{"device_name": "Up", "device_ip": "192.0.2.11", "device_uid": "a/b"}]', "device_uid must not contain"),
+    ('[{"device_name": "Up", "device_ip": "192.0.2.11", "pin": "secret-placeholder"}]', "keys must be among"),
+    ('[{"device_name": "Up", "device_ip": 7}]', "must be a string"),
+])
+def test_extra_robots_refused(tmp_path, text, why):
+    with pytest.raises(ConfigError) as e:
+        load(write(tmp_path, {**REQUIRED, "extra_robots": text}))
+    assert why in str(e.value)
+    assert "secret-placeholder" not in str(e.value) and "upstairs.lan" not in str(e.value)  # R6: no values
+
+
+@pytest.mark.parametrize("items, kw", [
+    ([{**UP, "device_name": "V50 ultra complete DOWN"}], {}),  # same entity ids as the first robot
+    ([UP, {**UP, "device_name": "Other"}], {}),  # two robots, one address
+    ([{**UP, "device_ip": "192.0.2.10"}], {}),  # the first robot's address
+    ([{**UP, "device_id": "1000000001"}], {"device_id": "1000000001"}),  # the first robot's DID
+])
+def test_extra_robots_must_be_apart(tmp_path, items, kw):
+    with pytest.raises(ConfigError, match="its own"):
+        extra(tmp_path, items, **kw)
+
+
+def test_extra_entries_empty_text():
+    assert extra_entries("") == [] and extra_entries("[]") == []
+
+
+@pytest.mark.parametrize("name", ["MOVA V50 Ultra", "V50 Ultra Complete down", "  Up-stairs #2 ", "ÄÖ robot", ""])
+def test_config_slug_is_discovery_slug(name):
+    assert _slug(name) == slug(name)

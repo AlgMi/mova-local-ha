@@ -44,6 +44,7 @@ options:
   device_name: "MOVA V50 Ultra"
   mac: ""
   device_ip: ""
+  extra_robots: ""
   broker_port: 19974
   api_port: 13267
   upload_http_port: 19980
@@ -95,6 +96,7 @@ schema:
   device_name: "str"
   mac: "str?"
   device_ip: "str?"
+  extra_robots: "str?"
   broker_port: "port"
   api_port: "port"
   upload_http_port: "port"
