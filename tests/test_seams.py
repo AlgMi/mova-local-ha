@@ -420,3 +420,15 @@ def test_mqtt_provider_command_retries_once_after_a_rate_limit(monkeypatch):
         raise RateLimited("x")
     asyncio.run(discovery.Discovery._provider_command(fake, "switch/x", always, b"OFF"))
     assert calls == [b"OFF", b"OFF"]  # one retry only, then logged
+
+
+def test_attributes_go_out_before_their_state(tmp_path):
+    """#12: HA applies a state with the attributes it has; the new ones must already be there."""
+    d = _disc(tmp_path, Fixed(("sensor", "fine", {"name": "Fine"})))
+    d.robot.cache.update({(4, 4): (2, 0), (4, 23): (0, 0), (2, 1): (13, 0), (3, 1): (80, 0)})
+    topics = list(d.states(DID))
+    pairs = [(t, t[:-len("attributes")] + "state") for t in topics if t.endswith("/attributes")]
+    assert any(state in topics for _, state in pairs)  # the check below is not empty
+    for attributes, state in pairs:
+        if state in topics:
+            assert topics.index(attributes) < topics.index(state), state

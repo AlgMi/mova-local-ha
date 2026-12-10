@@ -13,7 +13,7 @@ from conftest import DID
 from test_cloud_api import ctrl, reply, run
 from test_seams import BASE, push, seam_ctx
 
-from mova_local import commands, discovery, station
+from mova_local import commands, discovery, entities, station
 from mova_local import tables as t
 from mova_local.provider import Context
 from mova_local.station import Station
@@ -439,3 +439,36 @@ def test_a_failed_save_of_tracked_parts_is_retried(tmp_path, caplog):
     assert Store(tmp_path).tracked_parts() == {"wheel"} and len(calls) == 2
     provider.states(ctx)  # nothing new: no write
     assert len(calls) == 2
+
+
+# ---- #12: percent and hours sensors for the parts entities.py does not cover ---------------------------------------
+
+ROLLER = {(32, 1): 33, (32, 2): 96, (33, 1): 99, (33, 2): 290, (26, 1): 160, (26, 2): 99, (36, 1): 0, (36, 2): 0}
+
+
+def test_part_sensors_for_counted_parts_only():
+    _, provider, ctx = make(ROLLER)
+    got = configs(provider, ctx)
+    assert got["fluffing_roller_dirty_left"] == ("sensor", {"name": "Fluffing Roller", "unit_of_measurement": "%",
+                                                      "icon": "mdi:wrench-clock"})
+    assert got["fluffing_roller_dirty_time_left"] == ("sensor", {"name": "Fluffing Roller Time Left",
+                                                           "unit_of_measurement": "h", "device_class": "duration"})
+    every = {n for p in station.SENSOR_PARTS for n in station.SENSOR_NAMES[p]}
+    parts = set(got) & every
+    assert parts == {"fluffing_roller_dirty_left", "fluffing_roller_dirty_time_left", "roller_mop_filter_dirty_left",
+                     "roller_mop_filter_dirty_time_left", "onboard_dirty_water_tank_left",
+                     "onboard_dirty_water_tank_time_left"}  # track cleaning reads 0/0: a counter this model never kept
+    states = provider.states(ctx)
+    assert states["fluffing_roller_dirty_left"] == ("33", None, True)
+    assert states["roller_mop_filter_dirty_left"] == ("99", None, True)
+    assert states["onboard_dirty_water_tank_left"] == ("99", None, True)  # 26.2 is the percent, 26.1 the hours
+    assert states["onboard_dirty_water_tank_time_left"] == ("160", None, True)
+
+
+def test_part_sensors_never_repeat_an_existing_entity():
+    from mova_local import discovery
+    taken = set(entities.INTS) | {"antiscalant"} | set(discovery.SENSORS)
+    assert not {n for p in station.SENSOR_PARTS for n in station.SENSOR_NAMES[p]} & taken
+    assert "scale_inhibitor" not in station.SENSOR_PARTS and "main_brush" not in station.SENSOR_PARTS
+    _, provider, ctx = make({(9, 2): 40, (9, 1): 100, (31, 1): 50, (31, 2): 50})
+    assert not set(configs(provider, ctx)) & {n for p in station.SENSOR_PARTS for n in station.SENSOR_NAMES[p]}

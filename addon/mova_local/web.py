@@ -74,6 +74,38 @@ SUPERVISOR_GATEWAY = "172.30.32.1"  # HA core on the Supervisor network, where r
 # Class `ha` (EXTRAS §2.1): loopback, HA core and the ingress proxy (accepted risk: host-network add-ons share them)
 EXTRAS_PEERS = {"127.0.0.1", "::1", SUPERVISOR_GATEWAY} | INGRESS_PEERS
 PEER_CLASSES = ("ingress", "ha", "robot")
+LOOPBACK = frozenset({"127.0.0.1", "::1"})
+_LOCAL_HOST = r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?"
+LOCAL_HOST = re.compile(_LOCAL_HOST)
+LOCAL_ORIGIN = re.compile(rf"https?://{_LOCAL_HOST}")
+STANDALONE = False  # set by without_supervisor(standalone=True): every request must pass browser_local
+
+
+def without_supervisor(standalone=False):
+    """No Supervisor token (docs/DOCKER.md): 172.30.32.x is trusted nowhere, since off the Supervisor it can be any
+    container on a Docker network; `ha` keeps loopback, `ingress` is empty. standalone (the root Dockerfile sets
+    MOVA_LOCAL_STANDALONE=1) also makes loopback `ingress`, so the page works through an SSH tunnel. A browser on this
+    host then reaches the listener directly, so from then on every request must also pass browser_local (DNS
+    rebinding, cross-site GET). In place, because peer_allowed and json_object read the sets on every call."""
+    global STANDALONE
+    INGRESS_PEERS.clear()
+    EXTRAS_PEERS.clear()
+    EXTRAS_PEERS.update(LOOPBACK)
+    if standalone:
+        INGRESS_PEERS.update(LOOPBACK)
+        STANDALONE = True
+
+
+def browser_local(headers):
+    """True when the request names this machine's loopback as Host, and a browser's Origin and Sec-Fetch-Site (when
+    sent) say it comes from that same origin or was typed in. A rebound name or a foreign page fails here."""
+    if not LOCAL_HOST.fullmatch(headers.get("host", "")):
+        return False
+    site = headers.get("sec-fetch-site")
+    if site is not None and site not in ("same-origin", "none"):
+        return False
+    origin = headers.get("origin")
+    return origin is None or LOCAL_ORIGIN.fullmatch(origin) is not None
 ROBOT_ERRORS = (Denied, RobotOffline, TimeoutError, RobotError)
 
 
@@ -228,6 +260,8 @@ async def serve(host, port, state, command=None, camera=None, extras=None, say=N
 
     async def handler(req):
         path = _path(req.target)
+        if STANDALONE and not browser_local(req.headers):
+            return 403, {"ok": False, "error": "open this page as 127.0.0.1 or localhost on this machine"}, {}
         if not any(peer_allowed(req.peer, c, device_ip) for c in PEER_CLASSES):
             return 403, {"ok": False, "error": "not allowed from this address"}, {}  # default deny
         if path in routes:

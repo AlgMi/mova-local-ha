@@ -54,6 +54,9 @@ options:
   discovery_prefix: "homeassistant"
   discovery_set: "all"
   discovery_shadow: false
+  entity_id_check: true
+  ha_url: ""
+  ha_token: ""
   synthetic_iframe: false
   select_saved_map_before_room_clean: false
   map_layout: ""
@@ -100,6 +103,9 @@ schema:
   discovery_prefix: "str"
   discovery_set: "list(extras|all)"
   discovery_shadow: "bool"
+  entity_id_check: "bool"
+  ha_url: "str?"
+  ha_token: "password?"
   synthetic_iframe: "bool"
   select_saved_map_before_room_clean: "bool"
   map_layout: "str?"

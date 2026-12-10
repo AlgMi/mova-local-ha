@@ -768,8 +768,8 @@ class Settings:
         miIO.config_tz. The body must be {}: no zone from the caller ever reaches the robot."""
         if body:
             return 400, {"error": "send {}: the zone is Home Assistant's own"}, {}
-        token = os.environ.get("SUPERVISOR_TOKEN", "")
-        if not say.TOKEN.fullmatch(token):
+        token = say.ha_token()
+        if token is None:
             return 503, {"error": "no Home Assistant API token"}, {}
         try:
             status, data = await asyncio.wait_for(

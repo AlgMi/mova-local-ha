@@ -160,6 +160,9 @@ Option names are proposals. Defaults are the values that work for this robot.
 | `mqtt_username` | str? | `""` | |
 | `mqtt_password` | password? | `""` | |
 | `discovery_prefix` | str | `homeassistant` | |
+| `ha_url` | str? | `""` | without the Supervisor only (DOCKER.md): Home Assistant's API, `http://127.0.0.1:<port>` or `http://[::1]:<port>` (literal: the image's musl may ask DNS for `localhost`), port 1-65535. Ignored when `SUPERVISOR_TOKEN` is set; refused (logged) when not loopback |
+| `ha_token` | password? | `""` | a long-lived access token used with `ha_url`; never logged |
+| `entity_id_check` | bool | `true` | ask Home Assistant before publishing the entity ids (ENTITIES E13). `false` publishes them unchecked: for installs without the Supervisor (DOCKER.md), after the user checked `sensor.<P>_state` |
 | `discovery_set` | list(extras\|all) | `all` | `all` = the full set in §3 (the default since 0.2.0, when the integration API went off by default). `extras` = only what the Tasshack integration lacks (antiscalant sensor + reset), for setups that still run it with `integration_api` on. |
 
 ### Behaviour switches

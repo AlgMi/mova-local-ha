@@ -39,6 +39,8 @@ Block the robot from the internet in your router. Real-time video needs this: wh
 - `tls_cert_file`, `tls_key_file`: see above.
 - `device_id`: the robot's DID. If you leave it empty, the add-on learns it the first time the robot connects and keeps it.
 - `vendor`: the cloud the robot was paired with, `mova` (default) or `dreame`. A Dreame robot also needs `broker_port` 19973 and its own `device_model` and `device_name`.
+- `ha_url`, `ha_token`: leave empty in the add-on. They are for plain Docker without the Supervisor ([docs/DOCKER.md](../docs/DOCKER.md)).
+- `entity_id_check`: on by default. Before it publishes entity ids, the add-on asks Home Assistant whether `sensor.<device name>_state` is free. Turn it off only without the Supervisor ([docs/DOCKER.md](../docs/DOCKER.md)), and only after you checked that id yourself.
 
 - `device_name`: default `MOVA V50 Ultra`. Home Assistant builds the entity IDs from it when the entities are first published, so set it to your model before the first start.
 - `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password`: Home Assistant's MQTT broker, where the entities are published. Leave `mqtt_host` empty to use the Mosquitto broker add-on: the add-on asks the Supervisor for it at start. With no broker the add-on publishes no entities.

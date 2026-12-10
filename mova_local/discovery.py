@@ -12,7 +12,6 @@ import contextlib
 import dataclasses
 import json
 import logging
-import os
 import re
 from datetime import datetime, timezone
 
@@ -54,7 +53,6 @@ SECOND_CLEAN = PROPERTIES["second_cleaning_status"]  # 27.8
 AREA_STATUS = PROPERTIES["add_cleaning_area_status"]  # 27.10
 AREA_RESULT = PROPERTIES["add_cleaning_area_result"]  # 27.11
 STORED = "discovery_topics.json"  # ENTITIES E11: config topics published in the last session
-HA_WS = "ws://supervisor/core/websocket"  # ENTITIES E13: HA core's WebSocket API through the Supervisor
 INTERLOCK_TIMEOUT = 10.0  # inferred
 RECHECK = 300.0  # seconds between id checks while the `all` set is blocked or the check failed
 HISTORY_READ = 64  # inferred: newest stored 4.1 events read for cleaning_history (it shows 20)
@@ -77,13 +75,13 @@ def slug(name):
 async def interlock(p, did):
     """ENTITIES E13: True when HA's entity registry has no sensor.<P>_state, or has it as this add-on's own MQTT
     entity. Anything else holds the ids. Fails closed on any error, timeout or a missing token."""
-    token = os.environ.get("SUPERVISOR_TOKEN", "")
-    if not p or not say.TOKEN.fullmatch(token):
+    token = say.ha_token()
+    if not p or token is None:
         log.warning("all-set entities not published: no Home Assistant API token for the id check (E13)")
         return False
     entity = f"sensor.{p}_state"
     try:
-        msg = await asyncio.wait_for(hass_ws.call(HA_WS, token, {"type": "config/entity_registry/get",
+        msg = await asyncio.wait_for(hass_ws.call(say.HA_WS, token, {"type": "config/entity_registry/get",
                                                                  "entity_id": entity}), INTERLOCK_TIMEOUT)
     except (*say.ERRORS, TimeoutError) as e:  # PermissionError (auth refused) is an OSError
         log.warning("all-set entities not published: the id check failed (%s); tried again in %.0f s",
@@ -457,7 +455,8 @@ class Discovery:
             self._provider_states(base, out)
         with self._part("extras"):
             self._extras_states(base, out)
-        return out
+        # #12: attributes first, so an HA state trigger sees the new attributes with the new state (stable sort)
+        return dict(sorted(out.items(), key=lambda item: not item[0].endswith("/attributes")))
 
     def _provider_states(self, base, out):
         for provider in self.ctx.providers:
@@ -650,6 +649,8 @@ class Discovery:
             return "shadow"
         if set(self.all_configs(did, False)) & set(stored):
             return "real"  # E13: the real ids were published by this add-on before
+        if not getattr(self.cfg, "entity_id_check", True):
+            return "real"  # E13 turned off (plain Docker): the user checked sensor.<P>_state by hand
         return "real" if await interlock(slug(self.cfg.device_name), did) else None
 
     def _spawn(self, coro):

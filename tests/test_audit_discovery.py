@@ -16,7 +16,7 @@ from test_discovery import BASE, ha_ctx
 from test_discovery_all import P, SHADOW, by_entity, push
 from test_robot import CFG, CTRL, NOW, RESULT, ROBOT, items_for
 
-from mova_local import discovery, entities, hass_ws, robot as r
+from mova_local import discovery, entities, hass_ws, robot as r, say
 from mova_local.broker import Broker
 from mova_local.guard import Guard
 from mova_local.robot import Robot
@@ -94,7 +94,7 @@ def test_interlock_from_the_registry(tls_files, tmp_path, monkeypatch, caplog, a
 
     async def go():
         async with fake_ws([answer]) as (url, seen):
-            monkeypatch.setattr(discovery, "HA_WS", url)
+            monkeypatch.setattr(say, "HA_WS", url)
             async with ha_ctx(tls_files, tmp_path, **REAL) as (ha, ctx):
                 await ha.until(lambda: f"sensor.{P}_schedules" in by_entity(ha))
                 await asyncio.sleep(0.3)
@@ -114,7 +114,7 @@ def test_interlock_rechecked_while_blocked(tls_files, tmp_path, monkeypatch):
 
     async def go():
         async with fake_ws([HELD, BROKEN, FREE]) as (url, seen):
-            monkeypatch.setattr(discovery, "HA_WS", url)
+            monkeypatch.setattr(say, "HA_WS", url)
             async with ha_ctx(tls_files, tmp_path, **REAL) as (ha, (app, c, a, b)):
                 await ha.until(lambda: f"sensor.{P}_state" in by_entity(ha), timeout=5)
                 assert len(seen) == 3  # held, error, free: one MQTT session throughout
@@ -136,7 +136,7 @@ def test_interlock_fails_closed_on_bad_auth_or_no_answer(tls_files, tmp_path, mo
 
     async def go():
         async with fake_ws([answer]) as (url, seen):
-            monkeypatch.setattr(discovery, "HA_WS", url)
+            monkeypatch.setattr(say, "HA_WS", url)
             async with ha_ctx(tls_files, tmp_path, **REAL) as (ha, ctx):
                 await ha.until(lambda: f"sensor.{P}_schedules" in by_entity(ha))
                 await asyncio.sleep(0.6)

@@ -97,6 +97,27 @@ def test_saved_map_needs_a_full_frame(tls_files, tmp_path):
     run(go())
 
 
+def test_saved_map_is_the_current_map(tls_files, tmp_path):
+    """Issue #10: three saved maps, the current one (curr_id) last; it wins over the first decodable entry."""
+    def body(curr):
+        maps = [to_text(raw_frame(map_id=i)) for i in (61, 25, 3)]
+        return json.dumps({"curr_id": curr, "mapstr": [{"map": m, "name": "m", "angle": 0} for m in ["!!", *maps]]}).encode()
+
+    async def go():
+        async with app_ctx(tls_files, tmp_path, robot=False) as (app, c, aport, bport):
+            for n, (curr, want) in enumerate(((3, 3), ("25", 25), (99, 61), (None, 61))):
+                f = write_saved(tmp_path, body(curr))
+                os.utime(f, ns=(n + 1, n + 1))  # a new stat key: re-read
+                assert app.forward.saved_map().map_id == want, curr
+            assert frames_map_id(app.forward.with_saved_map_id(to_text(raw_frame(map_id=7)))) == 61
+    run(go())
+
+
+def frames_map_id(text):
+    from mova_local import frames
+    return frames.decode(text).map_id
+
+
 def test_path_collected_deduplicated_capped_and_cleared(tls_files, tmp_path):
     async def go():
         async with app_ctx(tls_files, tmp_path) as (app, c, aport, bport):
@@ -138,3 +159,22 @@ def test_other_action_keeps_the_path(tls_files, tmp_path):
             await task
             assert app.forward.path == "M9,9"
     run(go())
+
+
+def test_live_tail_keys_logged_once_per_key_set_names_only(tls_files, tmp_path, caplog):
+    """#12: which tail keys a model sends during a task, without their values."""
+    async def go():
+        async with app_ctx(tls_files, tmp_path) as (app, c, aport, bport):
+            ha = await integration(bport, 6)
+            tails = ({"combinenotcleanedarea": [[7]], "tr": "M1,2"}, {"combinenotcleanedarea": [[7]], "tr": "L3,4"},
+                     {"combinecleanedarea": [[7]], "combinenotcleanedarea": [], "tr": "L5,6"})
+            for tail in tails:
+                await c.publish(ROBOT_STATUS, push(to_text(raw_frame(tail=json.dumps(tail).encode()))))
+                await ha.recv()
+            ha.close()
+    with caplog.at_level("INFO", logger="mova_local.forward"):
+        run(go())
+    lines = [r.getMessage() for r in caplog.records if "tail keys" in r.getMessage()]
+    assert len(lines) == 2
+    assert "'combinenotcleanedarea,tr'" in lines[0] and "'combinecleanedarea,combinenotcleanedarea,tr'" in lines[1]
+    assert not any("M1,2" in line or "[[7]]" in line for line in lines)

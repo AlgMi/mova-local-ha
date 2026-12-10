@@ -33,6 +33,30 @@ LANGUAGE = re.compile(r"[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?")  # §6.4
 # §2.7; the lookahead also refuses the dot segments "." and "..", which a server may resolve out of tts_proxy
 TTS_PATH = re.compile(r"/api/tts_proxy/(?!\.\.?$)[A-Za-z0-9_.-]{1,200}")
 TOKEN = re.compile(r"[\x21-\x7e]+")  # a header value: no space, CR or LF
+HA_WS = "ws://supervisor/core/websocket"  # ENTITIES E13: HA core's WebSocket API through the Supervisor
+LOOPBACK_HA = re.compile(r"http://(?:127\.0\.0\.1|\[::1\]):([0-9]{1,5})")  # literal: musl may ask DNS for localhost
+_direct_token = None
+
+
+def use_home_assistant(url, token):
+    """Without the Supervisor (DOCKER.md, issue #11): HA core at url with a long-lived token. Loopback only, because
+    fetch speaks plain HTTP and the token must not cross the network. Returns an error text, or None once set."""
+    global HA, HA_WS, _direct_token
+    match = LOOPBACK_HA.fullmatch(url)
+    if not match or not 1 <= int(match[1]) <= 65535:
+        return "ha_url must be http://127.0.0.1:<port> or http://[::1]:<port>, port 1-65535"
+    if not TOKEN.fullmatch(token):
+        return "ha_token is empty or not a valid token"
+    HA, HA_WS, _direct_token = url, "ws" + url[4:] + "/api/websocket", token
+    return None
+
+
+def ha_token():
+    """The token for HA core: the one use_home_assistant set, else the Supervisor's; None without either."""
+    if _direct_token is not None:
+        return _direct_token
+    token = os.environ.get("SUPERVISOR_TOKEN", "")
+    return token if TOKEN.fullmatch(token) else None
 MESSAGE_MAX = 1000
 BODY_MAX = 10 * 1024 * 1024  # §2.7: ffmpeg input cap; also caps every response this client reads
 HA_TIMEOUT = 120.0  # §6.4, each HA request
@@ -231,9 +255,9 @@ class Say:
         return (200 if status == 200 else 502), {"ok": status == 200, "status": status, "hub": hub}, {}
 
     def _token(self):
-        token = os.environ.get("SUPERVISOR_TOKEN", "")
-        if not TOKEN.fullmatch(token):
-            log.warning("say: no Home Assistant API token (homeassistant_api)")
+        token = ha_token()
+        if token is None:
+            log.warning("say: no Home Assistant API token (homeassistant_api, or ha_url and ha_token)")
             raise _fail(500, "no Home Assistant API token")
         return token
 

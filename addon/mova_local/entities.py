@@ -493,8 +493,9 @@ def select_available(c, suffix):
         return smart is not None and num(c, (4, 7)) is not None and not task_open(c)
     if suffix in ("suction_level", "mop_pad_humidity", "mop_temperature") and (
             smart is None or raw(c, (4, 26)) is None or mode(c) is None
-            or (suffix == "mop_pad_humidity" and num(c, (4, 7)) is None)):
-        return False  # fails closed on an unknown gate input (audit 5)
+            or (suffix == "mop_pad_humidity" and num(c, (4, 7)) is None)
+            or (suffix == "mop_temperature" and num(c, (28, 46)) is None)):
+        return False  # fails closed on an unknown gate input (audit 5); 28.46: a model may never send it (#3)
     if genius(c) or custom(c):
         return False
     m = mode(c)

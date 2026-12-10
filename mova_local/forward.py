@@ -32,6 +32,7 @@ class Forward:
         self._ids = itertools.count(1)  # inferred: ids of synthetic pushes; the integration does not match them
         self._saved = (None, None)  # (stat key of upload /9, saved map Frame or None)
         self.live = None  # latest decodable live frame (header source for the synthetic I-frame)
+        self._tails = set()  # (frame type, tail key names) already logged (#12)
         file = store.root / PATH_FILE
         self.path = file.read_text(errors="replace")[-PATH_MAX:] if file.exists() else ""
         broker.on_robot_publish(self._on_publish)
@@ -91,7 +92,9 @@ class Forward:
             return None
 
     def saved_map(self):
-        """The first decodable mapstr[].map of upload /9 as a Frame, or None (PROTOCOL §4.5 step 3)."""
+        """The robot's current map in upload /9 as a Frame: the decodable mapstr[].map whose map id is curr_id (as
+        mapdata.saved_maps selects it), else the first decodable one (ENTITIES §6.1), or None (PROTOCOL §4.5 step 3).
+        Issue #10: with several saved maps the first entry need not be the current one."""
         file = self.saved_map_file()
         try:
             st = file.stat() if file else None
@@ -109,16 +112,27 @@ class Forward:
         except (OSError, ValueError):
             doc = None
         maps = doc.get("mapstr") if isinstance(doc, dict) else None
+        current = doc.get("curr_id") if isinstance(doc, dict) else None
+        first = None
         for entry in maps if isinstance(maps, list) else []:
             blob = entry.get("map") if isinstance(entry, dict) else None
             try:
-                found = frames.decode(blob) if isinstance(blob, str) else None
+                frame = frames.decode(blob) if isinstance(blob, str) else None
             except ValueError:
                 continue  # inferred: "decodable" = a full frame (header and pixels), as the synthetic frame needs
-            if found is not None:
+            if frame is None:
+                continue
+            first = first or frame
+            if current is not None and str(frame.map_id) == str(current):
+                found = frame
                 break
+        matched = found is not None
+        found = found or first
         self._saved = (key, found)
-        log.info("saved map %s", "found" if found else "not found in upload /9")
+        if found is None:
+            log.info("saved map not found in upload /9")
+        else:
+            log.info("saved map %s (%s)", found.map_id, "curr_id" if matched else "first entry, no curr_id match")
         return found
 
     def _collect(self, text):
@@ -128,6 +142,10 @@ class Forward:
         except ValueError:
             return
         self.live = frame
+        sig = (frame.frame_type, tuple(sorted(k[:40] for k in _tail(frame))))
+        if sig not in self._tails and len(self._tails) < 64:  # #12: which keys carry the room progress; names only
+            self._tails.add(sig)
+            log.info("live frame type %s, tail keys %r", sig[0], ",".join(sig[1])[:600])
         tr = _tail(frame).get("tr")  # inferred: padding around the JSON tail is tolerated
         if isinstance(tr, str) and tr and not self.path.endswith(tr):
             self._set_path((self.path + tr)[-PATH_MAX:])

@@ -2,6 +2,22 @@
 
 Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history.
 
+## Unreleased
+
+Plain Docker without the Supervisor ([docs/DOCKER.md](docs/DOCKER.md)): a `Dockerfile` at the repository root, `docker/compose.yaml` and example options for MOVA and Dreame. Without the Supervisor's token, the page no longer trusts `172.30.32.x`: on a plain Docker host those addresses can belong to any container. The Docker image sets `MOVA_LOCAL_STANDALONE=1`, which opens the setup page to loopback, and then only for requests that name a loopback host and come from the page itself (no DNS rebinding, no cross-site requests). A missing token alone never opens it. New option `entity_id_check` (default on) to publish entities where Home Assistant can't be asked first. When a Dreame robot does not connect, the robot check now names port 19973 if `broker_port` is set to something else. Thanks to the users who ran Dreame robots on mova-local and wrote down what they needed.
+
+Without the Supervisor, two new options give the add-on Home Assistant's API: `ha_url` (a loopback address such as `http://127.0.0.1:8123`) and `ha_token` (a long-lived access token). With them the entity id check, the time zone sync, say and the assistant work in plain Docker too ([#11](https://github.com/JustAnotherPU/mova-local-ha/issues/11)). The add-on ignores both under the Supervisor.
+
+Robots with more maintenance counters get their own percent and hours sensors for them: the fluffing roller, the roller mop filter, the onboard dirty water tank, track cleaning and the other parts the station table knows. Each appears once the robot has counted it above zero, so a counter the model doesn't keep stays hidden ([#12](https://github.com/JustAnotherPU/mova-local-ha/issues/12)).
+
+Each entity's attributes now go out before its state. A state trigger in Home Assistant used to see the previous attributes, for example `current_room` changing to Kitchen while `room_name` still said Corridor ([#12](https://github.com/JustAnotherPU/mova-local-ha/issues/12)).
+
+The add-on now logs the key names (never the values) of each new kind of live map frame, to find out why `completed_segments` stays empty on some robots ([#12](https://github.com/JustAnotherPU/mova-local-ha/issues/12)).
+
+With several saved maps, the map camera, the room list and the current room now follow the map the robot is on (`curr_id`), not the first map in its upload. A robot whose first saved map was another floor showed that floor and its rooms during every clean ([#10](https://github.com/JustAnotherPU/mova-local-ha/issues/10), found and traced by PTDXL). Live frames passed to the Tasshack integration now carry the current map's id too.
+
+Mop Temperature is now unavailable on robots that never send its value, instead of showing unknown ([#3](https://github.com/JustAnotherPU/mova-local-ha/issues/3)).
+
 ## 0.3.12
 
 The Maintenance sensor no longer reports a part that the robot shows as 0 % and 0 h but never counts. A MOVA P10 Pro Ultra does this for the wheel ([#3](https://github.com/JustAnotherPU/mova-local-ha/issues/3)). The add-on now remembers, across restarts, which parts it has seen above 0, and leaves the others out of the alert. The part's own sensors still show what the robot sends. A part that already read 0 % and 0 h before the add-on first saw it, also when upgrading from an earlier version, stays out of the alert until it is reset.

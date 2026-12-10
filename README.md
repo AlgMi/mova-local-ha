@@ -105,6 +105,10 @@ You need:
 3. A router rule that keeps the robot off the internet (real-time video needs it).
 4. Home Assistant OS or Supervised, and an MQTT broker. With `mqtt_host` empty the add-on asks the Supervisor for the Mosquitto broker add-on.
 
+No Supervisor (Home Assistant Container or Core)? Run it as a plain Docker container: [docs/DOCKER.md](docs/DOCKER.md).
+
+After the robot first connects, the map camera stays unavailable and room cleaning is refused ("no map yet") until the robot sends its saved map. Some robots send it only when a run ends at the dock: start a short clean and send the robot back once ([#12](https://github.com/JustAnotherPU/mova-local-ha/issues/12)).
+
 Step-by-step setup, DNS names and options: [addon/README.md](addon/README.md).
 
 ## Safety
@@ -146,7 +150,20 @@ Valetudo supports this model and is a good project. It means opening the robot a
 <details>
 <summary><b>Does it work with my MOVA or Dreame model?</b></summary>
 
-Only the V50 Ultra has been tested. Other models may use the same protocol. If you try one, please open an issue with the result, good or bad.
+The project is developed and tested on a MOVA V50 Ultra (`mova.vacuum.r2582a`, firmware 4.3.9_4676). Users report these working on stock firmware. The details, and what doesn't work yet, are in the linked issues:
+
+| Model | Model id | Reported in |
+|---|---|---|
+| MOVA P10 Pro Ultra V1 | `mova.vacuum.r2491a` | [#3](https://github.com/JustAnotherPU/mova-local-ha/issues/3) |
+| MOVA E40 Ultra | | Reddit (firmware 4.3.9_1801) |
+| Dreame X50 Ultra (US) | `dreame.vacuum.r2489k` | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2) |
+| Dreame X50 Ultra (EU) | `dreame.vacuum.r9538a` | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2) |
+| Dreame X60 Ultra (EU) | | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2) |
+| Dreame (L-series Pro Ultra) | `dreame.vacuum.r9419h` | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2), [#6](https://github.com/JustAnotherPU/mova-local-ha/pull/6) |
+| Dreame | `dreame.vacuum.r2338a` | [#10](https://github.com/JustAnotherPU/mova-local-ha/issues/10) |
+| Dreame X40 Ultra | `dreame.vacuum.r2449a` | a user's write-up |
+
+Dreame robots need `vendor: dreame` and `broker_port: 19973` ([docs/DOCKER.md](docs/DOCKER.md#dreame-robots)). Video works differently from model to model: on Dreame it is not solved yet (#2). If you try another model, please open an issue with the result, good or bad.
 </details>
 
 <details>

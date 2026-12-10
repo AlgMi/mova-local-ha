@@ -168,7 +168,7 @@ Action `<siid>/1`, `in: []` [T button.py:38-186, dreame/types.py:1973-2021].
 
 ### A8. Missing sensors (read-only)
 
-`dust_bag_drying_status` 27.18, `dust_bag_drying_left` 27.17, `dust_collection` 15.3, `relocation_status` 4.20, `status` 4.1 (Tasshack id `status_2`), `task_type` 4.58, `stream_status` 10001.1, `firmware_version` (from `dev_start`), `mapping_time`, `cruising_history`; binary sensors `charging_state` (3.2), `lds_status` 27.6, `maintenance` (any consumable at 0) [T sensor.py, binary_sensor.py]. Name tables as ENTITIES E4.
+`dust_bag_drying_status` 27.18, `dust_bag_drying_left` 27.17, `dust_collection` 15.3, `relocation_status` 4.20, `status` 4.1 (Tasshack id `status_2`), `task_type` 4.58, `stream_status` 10001.1, `firmware_version` (from `dev_start`), `mapping_time`, `cruising_history`; binary sensors `charging_state` (3.2), `lds_status` 27.6, `maintenance` (any consumable at 0) [T sensor.py, binary_sensor.py]. Name tables as ENTITIES E4. Issue #12 added percent (`%`) and hours (`h`, duration) sensors for every station part without one, named as its two properties (for example `fluffing_roller_dirty_left` 32.1, `fluffing_roller_dirty_time_left` 32.2), published once the part was counted above 0 (the `tracked_parts` rule of #3).
 
 ### A9. Schedules, voice, camera
 

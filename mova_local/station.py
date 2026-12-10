@@ -17,7 +17,8 @@ What it publishes (existence rule, PHASE2 §A: an entity only once the robot ans
   and read again after it.
 - Sensors (§A8): dust_bag_drying_status, dust_bag_drying_left, dust_collection, relocation_status, status (4.1),
   task_type, stream_status, firmware_version, mapping_time; binary sensors charging_state,
-  lds_status, maintenance (a part at or below 5 %, as upstream).
+  lds_status, maintenance (a part at or below 5 %, as upstream). Percent and hours sensors of the PARTS that
+  entities.py and the extras don't cover, named as their properties, once the part was counted above 0 (#12).
 No route and no send_command. base_station_self_repair (a siid 99 `bittest` write) is class N: nothing here builds
 it. Already published elsewhere, so not here: reset_antiscalant (31/1), start_auto_empty, self_clean, manual_drying.
 Left out: empty_water_tank ("9,1", [absent]: no property to apply the existence rule to); cruising_history
@@ -71,7 +72,12 @@ PARTS = {
     "washboard_cleaning": ("Washboard Cleaning", "washboard_cleaning_left", "washboard_cleaning_time_left"),
     "filter_cleaning": ("Filter Cleaning", "filter_cleaning_left", "filter_cleaning_time_left"),
 }
+SENSOR_NAMES = {k: (left, hours) for k, (_, left, hours) in PARTS.items()}  # sensor suffixes = property names
 PARTS = {k: (name, t.PROPERTIES[left], t.PROPERTIES[hours]) for k, (name, left, hours) in PARTS.items()}
+# parts whose percent and hours sensors are published here, named as their properties (#12); five have theirs
+# in entities.py (ENTITIES §5.2) and scale_inhibitor in discovery.py's extras
+SENSOR_PARTS = tuple(p for p, (_, left, _) in PARTS.items()
+                     if left not in ent.INTS.values() and p != "scale_inhibitor")
 # reset_<part> -> action [T button.py:38-186]; 31/1 is discovery.py's reset_antiscalant
 RESETS = {part: t.ACTIONS[f"reset_{part}"] for part in PARTS if part != "scale_inhibitor"}
 
@@ -259,6 +265,13 @@ class Station:
             yield "binary_sensor", "charging_state", {"name": "Charging State", "device_class": "battery_charging"}
         if ent.num(c, (28, 4)) is not None:  # upstream reads LDS_STATE 28.4 for this entity [T binary_sensor.py:53-61]
             yield "binary_sensor", "lds_status", {"name": "LDS Status", "device_class": "opening"}
+        counted = self._tracked | counted_parts(c)  # a counter never above 0 is one this model does not keep (#3)
+        for part in SENSOR_PARTS:
+            if part in counted:
+                name, (left, hours) = PARTS[part][0], SENSOR_NAMES[part]
+                yield "sensor", left, {"name": name, "unit_of_measurement": "%", "icon": "mdi:wrench-clock"}
+                yield "sensor", hours, {"name": f"{name} Time Left", "unit_of_measurement": "h",
+                                        "device_class": "duration"}
         if any(ent.num(c, left) is not None for _, left, _ in PARTS.values()):
             yield "binary_sensor", "maintenance", {"name": "Maintenance", "device_class": "problem",
                                                    "entity_category": "diagnostic"}
@@ -289,6 +302,10 @@ class Station:
         out["charging_state"] = (None if status is None else "ON" if status == 1 else "OFF", None, True)
         lds = ent.num(c, (28, 4))
         out["lds_status"] = (None if lds is None else "ON" if lds else "OFF", {"value": lds}, True)
+        for part in SENSOR_PARTS:
+            for suffix, key in zip(SENSOR_NAMES[part], PARTS[part][1:]):
+                value = ent.num(c, key)
+                out[suffix] = (None if value is None else str(value), None, True)
         self._tracked |= counted_parts(c)
         if self._store is not None and not self._tracked <= self._saved:
             try:

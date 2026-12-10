@@ -367,7 +367,7 @@ def test_select_read(suffix, values, key, raw):
 
 
 GENIUS = {(4, 50): smart(SmartHost=1, CleanRoute=1)}
-PLAIN = {(4, 50): smart(SmartHost=0, CleanRoute=1), (4, 23): 0, (4, 26): 0, (4, 7): 0}  # sweeping and mopping, no task
+PLAIN = {(4, 50): smart(SmartHost=0, CleanRoute=1), (4, 23): 0, (4, 26): 0, (4, 7): 0, (28, 46): 0}  # sweeping and mopping, no task
 
 
 @pytest.mark.parametrize("values, available", [
@@ -378,7 +378,7 @@ PLAIN = {(4, 50): smart(SmartHost=0, CleanRoute=1), (4, 23): 0, (4, 26): 0, (4, 
     ({**PLAIN, (4, 7): 1, (4, 23): 3}, {"suction_level", "mop_temperature"}),  # task open, mop after sweep
     ({**PLAIN, (4, 23): 1}, {"cleangenius", "cleaning_mode", "mop_pad_humidity", "cleaning_route", "mop_temperature"}),
     ({**PLAIN, (4, 23): 2}, {"cleangenius", "cleaning_mode", "suction_level", "cleaning_route"}),  # sweeping
-    ({(4, 50): smart(SmartHost=0, CleanRoute=0), (4, 23): 0, (4, 26): 0, (4, 7): 0},
+    ({(4, 50): smart(SmartHost=0, CleanRoute=0), (4, 23): 0, (4, 26): 0, (4, 7): 0, (28, 46): 0},
      {"cleangenius", "cleaning_mode", "suction_level", "mop_pad_humidity", "mop_temperature"}),  # route 0
 ])
 def test_select_availability(values, available):

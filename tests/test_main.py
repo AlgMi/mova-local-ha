@@ -109,6 +109,7 @@ def fakes(monkeypatch):
 
 def test_bind_table_host_network_and_test_host(monkeypatch):
     cfg = wcfg()
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "a" * 40)  # under the Supervisor (plain Docker: tests/test_docker.py)
     monkeypatch.setattr(entry.preflight, "is_local", lambda ip: ip == web.SUPERVISOR_GATEWAY)
     b = entry.binds(cfg, None)
     assert b == {"broker": None, "api": ADV, "uploads": ADV, "web": ["127.0.0.1", web.SUPERVISOR_GATEWAY],

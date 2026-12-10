@@ -201,7 +201,7 @@ def test_robot_errors_are_logged_not_raised(tmp_path, caplog):
 # selects (§5.4)
 
 SMART_OFF = '[{"k":"SmartHost","v":0},{"k":"CleanRoute","v":1}]'
-PLAIN = {(4, 50): SMART_OFF, (4, 23): 0x030200, (4, 26): 0, (4, 7): 0}  # sweeping and mopping; bytes 1 and 2 carry
+PLAIN = {(4, 50): SMART_OFF, (4, 23): 0x030200, (4, 26): 0, (4, 7): 0, (28, 46): 0}  # sweeping and mopping; bytes 1 and 2 carry
 # other settings; custom mode and task known (the gates fail closed)
 
 

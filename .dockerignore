@@ -1,0 +1,4 @@
+# The root Dockerfile needs mova_local/ only.
+*
+!mova_local/
+mova_local/**/__pycache__

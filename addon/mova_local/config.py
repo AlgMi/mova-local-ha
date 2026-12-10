@@ -10,9 +10,11 @@ _TOPIC_UNSAFE = re.compile(r"[/+#\x00]")
 _DID = re.compile(r"-?[0-9]+")  # a DID can be negative (issue #1)
 _HOST_PORT = re.compile(r"[A-Za-z0-9.-]+:([0-9]{1,5})")  # hub_passthrough: host:port (PHASE2 C4)
 # The vendor cloud the robot and the integration were paired with (PROTOCOL §1): (API domain, robot shard, discovery
-# manufacturer). API host <region>.<domain>, robot broker <shard>.mt.<region>.<domain>. The built-in DNS log (seen())
-# shows the name a robot really asks for.
-VENDORS = {"mova": ("iot.mova-tech.com", "20000", "MOVA"), "dreame": ("iot.dreame.tech", "10000", "Dreame")}
+# manufacturer, broker port seen so far). API host <region>.<domain>, robot broker <shard>.mt.<region>.<domain>. The
+# built-in DNS log (seen()) shows the name a robot really asks for. The port is only a preflight hint: broker_port
+# decides (Dreame 19973: r2489k, r9538a, r9419h, r2338a, r2449a, user reports in issues #2, #6, #10).
+VENDORS = {"mova": ("iot.mova-tech.com", "20000", "MOVA", 19974),
+           "dreame": ("iot.dreame.tech", "10000", "Dreame", 19973)}
 
 
 class ConfigError(ValueError):
@@ -54,6 +56,11 @@ class Config:
     discovery_prefix: str = _opt("str", "homeassistant")
     discovery_set: str = _opt(("extras", "all"), "all")
     discovery_shadow: bool = _opt("bool", False)  # ENTITIES E12
+    # E13 needs the Supervisor's token. Off (plain Docker, docs/DOCKER.md): ids published unchecked, so the user
+    # makes sure sensor.<P>_state is free first or the entities get _2 ids.
+    entity_id_check: bool = _opt("bool", True)
+    ha_url: str = _opt("str?", "")  # without the Supervisor only (DOCKER.md, #11): Home Assistant on loopback
+    ha_token: str = _opt("str?", "", secret=True)  # a long-lived access token, used only with ha_url
     # behaviour switches
     synthetic_iframe: bool = _opt("bool", False)  # off until the pixel transcode is checked on a real robot
     select_saved_map_before_room_clean: bool = _opt("bool", False)
@@ -93,6 +100,10 @@ class Config:
     @property
     def manufacturer(self):
         return VENDORS[self.vendor][2]
+
+    @property
+    def vendor_broker_port(self):
+        return VENDORS[self.vendor][3]
 
 
 def _valid(kind, value):

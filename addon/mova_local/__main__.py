@@ -42,7 +42,7 @@ from .ui import setup as setup_page
 from .broker import Broker, tls_context
 from .camera import Camera, FillLight
 from .commands import MAP_EDIT, MAP_PERIOD, MAP_REQUEST, REQUEST_MAP, RateLimited
-from .discovery import BASE, HA_WS, Discovery, slug
+from .discovery import BASE, Discovery, slug
 from .forward import Forward
 from .guard import DEBUG, Guard
 from .robot import Robot
@@ -68,7 +68,8 @@ def binds(cfg, host):
     if host is not None:
         return dict.fromkeys(("broker", "api", "uploads", "web", "hub_mqtt", "dns"), host)
     adv = cfg.advertise_host or None
-    supervisor = [web.SUPERVISOR_GATEWAY] if preflight.is_local(web.SUPERVISOR_GATEWAY) else []
+    supervised = _token() is not None  # plain Docker: 172.30.32.1 may be a Docker bridge, never bound there
+    supervisor = [web.SUPERVISOR_GATEWAY] if supervised and preflight.is_local(web.SUPERVISOR_GATEWAY) else []
     return {"broker": None, "api": adv, "uploads": adv, "web": ["127.0.0.1", *supervisor], "hub_mqtt": None,
             "dns": adv}
 
@@ -292,10 +293,10 @@ def mqtt_probe(cfg):
 def entity_owner(cfg, did):
     """preflight entity_owner (E13): None when sensor.<P>_state is free or ours, else the holding platform."""
     async def owner():
-        token = _token()
+        token = say.ha_token()
         if token is None:
-            raise LookupError("no Supervisor token")
-        msg = await hass_ws.call(HA_WS, token, {"type": "config/entity_registry/get",
+            raise LookupError("no Home Assistant token")
+        msg = await hass_ws.call(say.HA_WS, token, {"type": "config/entity_registry/get",
                                                 "entity_id": f"sensor.{slug(cfg.device_name)}_state"})
         entry, error = msg.get("result"), msg.get("error")
         if msg.get("success") is True and isinstance(entry, dict):
@@ -311,7 +312,8 @@ async def run_preflight(app):
     """(preflight.Context, [Result.as_dict()]) for the page."""
     cfg = app.cfg
     ctx = preflight.Context(
-        advertise_host=cfg.advertise_host, broker_port=cfg.broker_port, ports=[p for p in app.ports if (p[0], p[1]) not in app.held],
+        advertise_host=cfg.advertise_host, broker_port=cfg.broker_port, vendor_port=cfg.vendor_broker_port,
+        entity_id_check=cfg.entity_id_check, ports=[p for p in app.ports if (p[0], p[1]) not in app.held],
         dns_names=dns_names(cfg), cert_file=cfg.tls_cert_file, key_file=cfg.tls_key_file,
         broker_stats=None if app.setup_mode else BrokerStats(app), mqtt_probe=mqtt_probe(cfg),
         entity_owner=entity_owner(cfg, app.broker.did), hub=HubCheck(app) if app.hub is not None else None)
@@ -421,6 +423,21 @@ async def start(cfg, root, host=None):
     store = Store(root)
     options = cfg  # raw add-on options: onboard tells an option apart from a setup.json value
     cfg = onboard.apply(options, store)
+    if host is None and _token() is None:  # no Supervisor; before anything listens (tests pass host)
+        standalone = os.environ.get("MOVA_LOCAL_STANDALONE") == "1"  # set by the root Dockerfile only
+        web.without_supervisor(standalone)
+        log.warning("no Supervisor token: 172.30.32.x not trusted; %s (docs/DOCKER.md)",
+                    "the page accepts loopback with a loopback Host only" if standalone
+                    else "setup page routes refused (MOVA_LOCAL_STANDALONE not set)")
+    if cfg.ha_url or cfg.ha_token:
+        if _token() is not None:
+            log.warning("ha_url and ha_token ignored: the Supervisor's Home Assistant API is used")
+        elif error := say.use_home_assistant(cfg.ha_url, cfg.ha_token):
+            log.error("ha_url and ha_token ignored: %s", error)
+        else:
+            log.info("Home Assistant API at %s (ha_url, no Supervisor)", cfg.ha_url)
+    if not cfg.entity_id_check:
+        log.warning("entity_id_check is off: entity ids are published without asking Home Assistant (E13)")
     setup_mode = not (cfg.tls_cert_file and cfg.tls_key_file)
     tls = None if setup_mode else tls_context(cfg.tls_cert_file, cfg.tls_key_file)  # raises before anything listens
     if not cfg.advertise_host:

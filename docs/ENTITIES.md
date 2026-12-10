@@ -98,6 +98,7 @@ About 210 other entities (settings switches and numbers, do-not-disturb, per-roo
 - **E3.** Names: the entity `name` is today's `friendly_name` minus the device name, for example `Battery Level`, `Self-Wash Base Status` [observed]. The packages print it.
 - **E4.** State strings: the lower-case keys the integration exposes today (§5.2). They come from the integration's name tables, which are not always the enum member name (`AUTO_CLEANING` → `cleaning`) [Tasshack: dreame/const.py]. Extract those tables into `tables.py` the same way as before and list the new source files in `THIRD_PARTY_NOTICES.md`.
 - **E5.** Attribute `value`: enum sensors carry the raw robot integer as `value` [observed], published on a `json_attributes_topic`.
+- **E5b.** Publish order (#12): in every round, attribute topics go out before state topics, so HA applies a new state with its new attributes [inferred from the report].
 - **E6.** `unit_of_measurement`, `device_class` and `state_class` are exactly those of §5.2 [observed]. Long-term statistics follow the entity id, so a changed unit would break them [inferred].
 - **E7.** Unknown: a value that is missing, not an int where an int is expected, or outside its table publishes no state (as `discovery.py` does today). A table miss on a known int publishes `unknown`. A state function never raises.
 - **E8.** Availability: every entity uses `<base>/availability` (robot online). Entities with an extra condition also list `<base>/avail/<suffix>` with `availability_mode: all` [inferred]. HA then shows `unavailable`, which the page tests for.
@@ -231,6 +232,8 @@ State topic `<base>/sensor/<suffix>/state`. "enum" = E4 + E5.
 
 ### 5.4 Selects
 State = the current key; `options` fixed; attribute `value` = the raw integer. Command topic `<base>/select/<suffix>/set`. A command whose option is not in `options`, or that arrives while the select is unavailable, is refused.
+
+`mop_temperature` also needs a 28.46 value: a model that never sends it keeps the select unavailable (issue #3). With 4.26 (customized cleaning) on, `custom` hides the global selects on purpose: each room has its own settings (issue #10).
 
 | Suffix | Name | Options | Read | Write | Extra availability (all must hold) |
 |---|---|---|---|---|---|

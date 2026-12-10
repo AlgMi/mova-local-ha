@@ -90,6 +90,8 @@ class Context:
     dns_timeout: float = 2.0
     robot_wait: float = 0.0  # the page's D2 step 3 watch calls check_robot(stats, wait=180) itself
     broker_port: int = 19974
+    vendor_port: int = 0  # broker port this vendor's robots were seen to dial; 0 = no hint
+    entity_id_check: bool = True
 
 
 # ---------------------------------------------------------------- Python and PSK (C2)
@@ -397,7 +399,7 @@ async def check_certificate(cert_file, key_file, now=None):
 
 # ---------------------------------------------------------------- robot reachable (D2 step 3)
 
-async def check_robot(stats, wait=0.0, poll=1.0, broker_port=19974):
+async def check_robot(stats, wait=0.0, poll=1.0, broker_port=19974, vendor_port=0):
     """Reads the broker counters now, or watches up to `wait` seconds for the robot's CONNECT."""
     if stats is None:
         return Result("robot", False, "broker_not_running", "the robot broker is not running", {})
@@ -415,9 +417,11 @@ async def check_robot(stats, wait=0.0, poll=1.0, broker_port=19974):
     if stats.tcp_accepted:
         return Result("robot", False, "no_connect_packet",
                       "the robot completed TLS but sent no MQTT CONNECT that was accepted", detail)
+    hint = f" (this vendor's robots seen so far dial {vendor_port}: check broker_port)" \
+        if vendor_port and vendor_port != broker_port else ""
     return Result("robot", False, "no_connection",
-                  f"no connection from the robot: check its DNS answers and that a firewall does not block {broker_port}",
-                  detail)
+                  f"no connection from the robot: check its DNS answers and that a firewall does not block {broker_port}"
+                  + hint, detail)
 
 
 # ---------------------------------------------------------------- HA MQTT
@@ -459,6 +463,10 @@ async def check_entity_ids(owner, timeout=10.0):
     holder = str(holder)[:80]
     return Result("entity_ids", False, "held", f"the entity ids are held by the {holder} integration",
                   {"holder": holder})
+
+
+async def skipped_entity_ids():
+    return Result("entity_ids", True, "skipped", "not checked: entity_id_check is off", {})
 
 
 # ---------------------------------------------------------------- video
@@ -504,9 +512,10 @@ async def run_all(ctx):
         jobs.append(("dns", check_dns(ctx.resolver or default_gateway(), ctx.dns_names, ctx.expected_ip or ctx.advertise_host,
                                       port=ctx.dns_port, timeout=ctx.dns_timeout)))
     jobs += [("certificate", check_certificate(ctx.cert_file, ctx.key_file)),
-             ("robot", check_robot(ctx.broker_stats, wait=ctx.robot_wait, broker_port=ctx.broker_port)),
-             ("ha_mqtt", check_ha_mqtt(ctx.mqtt_probe)),
-             ("entity_ids", check_entity_ids(ctx.entity_owner))]
+             ("robot", check_robot(ctx.broker_stats, wait=ctx.robot_wait, broker_port=ctx.broker_port,
+                                   vendor_port=ctx.vendor_port)),
+             ("ha_mqtt", check_ha_mqtt(ctx.mqtt_probe))]
+    jobs.append(("entity_ids", check_entity_ids(ctx.entity_owner) if ctx.entity_id_check else skipped_entity_ids()))
     if hub is not None:
         jobs.append(("video", check_video(hub)))
     out = []

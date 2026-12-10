@@ -9,7 +9,7 @@ from mova_local import entities as ent
 from mova_local.commands import Commands
 
 SMART_OFF = '[{"k":"SmartHost","v":0},{"k":"CleanRoute","v":1}]'
-KNOWN = {(4, 50): SMART_OFF, (4, 23): 0x030200, (4, 26): 0, (4, 7): 0, (2, 2): 0, (4, 25): 0}
+KNOWN = {(4, 50): SMART_OFF, (4, 23): 0x030200, (4, 26): 0, (4, 7): 0, (2, 2): 0, (4, 25): 0, (28, 46): 0}
 
 
 def cache(values):
@@ -17,7 +17,7 @@ def cache(values):
 
 
 GATED = {"cleangenius": [(4, 50), (4, 7)], "suction_level": [(4, 50), (4, 26), (4, 23)],
-         "mop_pad_humidity": [(4, 50), (4, 26), (4, 23), (4, 7)], "mop_temperature": [(4, 50), (4, 26), (4, 23)]}
+         "mop_pad_humidity": [(4, 50), (4, 26), (4, 23), (4, 7)], "mop_temperature": [(4, 50), (4, 26), (4, 23), (28, 46)]}
 
 
 @pytest.mark.parametrize("suffix", GATED)
