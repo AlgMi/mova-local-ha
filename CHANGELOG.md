@@ -2,7 +2,7 @@
 
 Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history.
 
-## Unreleased
+## 0.3.13
 
 Plain Docker without the Supervisor ([docs/DOCKER.md](docs/DOCKER.md)): a `Dockerfile` at the repository root, `docker/compose.yaml` and example options for MOVA and Dreame. Without the Supervisor's token, the page no longer trusts `172.30.32.x`: on a plain Docker host those addresses can belong to any container. The Docker image sets `MOVA_LOCAL_STANDALONE=1`, which opens the setup page to loopback, and then only for requests that name a loopback host and come from the page itself (no DNS rebinding, no cross-site requests). A missing token alone never opens it. New option `entity_id_check` (default on) to publish entities where Home Assistant can't be asked first. When a Dreame robot does not connect, the robot check now names port 19973 if `broker_port` is set to something else. Thanks to the users who ran Dreame robots on mova-local and wrote down what they needed.
 
