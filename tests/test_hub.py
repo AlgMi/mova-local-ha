@@ -599,6 +599,9 @@ def test_robot_addr_is_the_newest_keepalive_and_goes_stale(monkeypatch):
     assert agent.robot_addr is None
     agent.datagram(t, local, stun_req(), ("203.0.113.9", 4003))
     assert agent.robot_addr == ("203.0.113.9", 4003)
+    now[0] += 1
+    agent.datagram(t, local, stun_req(), ("203.0.113.9", 4002))
+    assert agent.robot_addr == ("203.0.113.9", 4003)
 
 
 def test_status_and_stop(tmp_path, hub_files):

@@ -67,9 +67,10 @@ class Agent:
         now = time.monotonic()
         for old in [a for a, t in self._robot_seen.items() if now - t >= ROBOT_FRESH]:
             del self._robot_seen[old]
-            self._probes.discard(old)
         self._robot_seen[addr] = now
         if probe:
+            if len(self._probes) >= MAX_ROUTES:
+                self._probes.clear()
             self._probes.add(addr)
 
     def allowed(self, src):
