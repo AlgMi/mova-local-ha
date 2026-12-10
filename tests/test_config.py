@@ -201,10 +201,16 @@ def test_extra_robots_refused(tmp_path, text, why):
     ([UP, {**UP, "device_name": "Other"}], {}),  # two robots, one address
     ([{**UP, "device_ip": "192.0.2.10"}], {}),  # the first robot's address
     ([{**UP, "device_id": "1000000001"}], {"device_id": "1000000001"}),  # the first robot's DID
+    ([{**UP, "device_ip": "::ffff:192.0.2.10"}], {}),  # the first robot's address, IPv4-mapped
 ])
 def test_extra_robots_must_be_apart(tmp_path, items, kw):
     with pytest.raises(ConfigError, match="its own"):
         extra(tmp_path, items, **kw)
+
+
+def test_extra_robots_need_the_first_robots_address(tmp_path):
+    with pytest.raises(ConfigError, match="first robot needs device_ip"):
+        extra(tmp_path, [UP], device_ip="")
 
 
 def test_extra_entries_empty_text():

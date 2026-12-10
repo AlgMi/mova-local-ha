@@ -139,7 +139,7 @@ Option names are proposals. Defaults are the values that work for this robot.
 | Option | Type | Default | Purpose |
 |---|---|---|---|
 | `advertise_host` | str? | `""` | `<HA_IP>`, reachable by the robot; used in `bindDomain`, upload URLs and the DNS answers. Empty = the primary address from the Supervisor's network info, else the default-route address (shown on the setup page) |
-| `bind_host` | str? | `""` | bind address of the uploads, API and DNS listeners instead of `advertise_host`. Not STUN (`hub`), which answers with `advertise_host` and so binds it. Set it (e.g. `0.0.0.0`) when the robot reaches this host through a port forward, or the add-on runs as a container on a bridge network, so `advertise_host` is not an address of this host |
+| `bind_host` | str? | `""` | bind address of the uploads, API and DNS listeners instead of `advertise_host`. Not STUN (`hub`), which answers with `advertise_host` and so binds it. Set it (e.g. `0.0.0.0`) when the robot reaches this host through a port forward, so `advertise_host` is not an address of this host. `0.0.0.0` opens the uploads and API ports, which have no authentication, on every interface |
 | `integration_host` | str? | `""` | broker host in the integration's `bindDomain` instead of `advertise_host`. Set it when Home Assistant cannot reach `advertise_host`, e.g. a port forward only the robot's traffic passes through. Also the address the API name resolves to (built-in DNS, its pre-flight check and the setup page recipes) |
 | `broker_port` | port | `19974` | robot MQTT (TLS); also the port in `bindDomain` |
 | `api_port` | port | `13267` | integration HTTPS API |

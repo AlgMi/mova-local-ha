@@ -122,9 +122,10 @@ def _slug(name):
 
 def _ip(text):
     try:
-        return str(ipaddress.ip_address(text))
+        addr = ipaddress.ip_address(text)
     except ValueError:
         return None
+    return str(getattr(addr, "ipv4_mapped", None) or addr)  # ::ffff:a.b.c.d is a.b.c.d to the broker and router
 
 
 def extra_entries(text):
@@ -165,6 +166,8 @@ def extra_entries(text):
 def _extras_apart(values, items):
     """Errors when two robots would share entity ids, an address or a DID."""
     errors = []
+    if items and not values.get("device_ip"):  # else an extra robot's typo'd address lets it take the first slot
+        errors.append("extra_robots: the first robot needs device_ip too")
     slugs = [_slug(values.get("device_name", ""))] + [_slug(i["device_name"]) for i in items]
     if len(set(slugs)) != len(slugs) or not all(slugs):
         errors.append("extra_robots: every robot needs its own device_name (entity ids come from it)")

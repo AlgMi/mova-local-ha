@@ -18,9 +18,13 @@ With several saved maps, the map camera, the room list and the current room now 
 
 Mop Temperature is now unavailable on robots that never send its value, instead of showing unknown ([#3](https://github.com/JustAnotherPU/mova-local-ha/issues/3)).
 
-Several robots on one add-on: option `extra_robots` ([docs/MULTI-ROBOT.md](docs/MULTI-ROBOT.md)). Every robot of a region dials the same cloud name and port, so a second add-on or a second DNS answer can't serve a second robot; the add-on now keeps one robot per DID behind its one MQTT and upload port. Each extra robot gets its own entities (from its `device_name`), its own data folder (`/data/robots/<name>/`) and its own photo folder. The hub, the album export, speech and the add-on's pages stay with the first robot. With `extra_robots` empty nothing changes.
+Several robots on one add-on: option `extra_robots` ([#4](https://github.com/JustAnotherPU/mova-local-ha/pull/4), [docs/MULTI-ROBOT.md](docs/MULTI-ROBOT.md)). Every robot of a region dials the same cloud name and port, so a second add-on or a second DNS answer can't serve a second robot; the add-on now keeps one robot per DID behind its one MQTT and upload port. Each extra robot gets its own entities (from its `device_name`), its own data folder (`/data/robots/<name>/`) and its own photo folder. The hub, the album export, speech and the add-on's pages stay with the first robot. With `extra_robots` empty nothing changes.
 
 Run on two V50 Ultra Complete robots (`mova.vacuum.r2582c`, firmware 4.3.9) on one add-on: both connected, each robot's entities, map and commands stayed its own, and the first robot behaved as on 0.3.12.
+
+With `extra_robots` set, the first robot needs `device_ip` too, and two robots on one address in different notations (`::ffff:192.168.1.5`, `192.168.1.5`) are refused. Extra robots' uploads are routed to them from the moment the upload port opens.
+
+Two options for setups where the robot reaches the add-on through a port forward ([#5](https://github.com/JustAnotherPU/mova-local-ha/pull/5)): `bind_host` (the address the uploads, API and DNS listeners bind, usually `0.0.0.0`) and `integration_host` (the broker host Home Assistant gets, also the built-in DNS answer for the API name). Both are empty by default.
 
 ## 0.3.12
 

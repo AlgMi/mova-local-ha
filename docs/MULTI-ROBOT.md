@@ -4,7 +4,7 @@ Every robot of a region dials the same cloud host name and port (for example `20
 
 ## Setting it up
 
-1. Set `device_ip` for the first robot (pin it in your router's DHCP first).
+1. Set `device_ip` for the first robot (pin it in your router's DHCP first). The add-on refuses `extra_robots` without it.
 2. Add the other robots to `extra_robots` as a JSON list:
 
    ```json
@@ -31,3 +31,4 @@ The hub and real-time video (`hub`, `rt_url`, `camera_pin`), the album export, s
 - A robot whose DID is configured for, or learned by, another slot is refused from any other address. A device client whose DID fits no slot is refused, as before.
 - One robot going offline leaves the others online. The setup page's broker check passes once every robot is connected, and otherwise shows the counters of the ones still missing.
 - The upload port answers each robot from its own data folder, chosen by the sender's address.
+- Robots are told apart by their source address, so they must reach the add-on directly. Behind a port forward or NAT that rewrites the source address (see `bind_host`), every robot looks like the same host and only one works.

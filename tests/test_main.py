@@ -716,9 +716,15 @@ def test_album_export_without_photo_export_does_not_run(tls_files, tmp_path):
 DID_B = "1000000002"  # placeholder
 
 
-def test_two_robots_on_one_add_on(tls_files, tmp_path):
+def test_two_robots_on_one_add_on(tls_files, tmp_path, monkeypatch):
     extra = json.dumps([{"device_name": "Robot up", "device_ip": "127.0.0.1", "device_id": DID_B,
                          "device_model": "mova.vacuum.r2582c"}])
+    serve, at_open = entry.uploads.serve, []
+
+    async def spy(host, port, handler):  # the router as it stands when the upload port opens
+        at_open.append(len(handler.handlers))
+        return await serve(host, port, handler)
+    monkeypatch.setattr(entry.uploads, "serve", spy)
 
     async def go():
         app = await entry.start(wcfg(tls_files, device_name="Robot down", extra_robots=extra, photo_export=False),
@@ -744,6 +750,7 @@ def test_two_robots_on_one_add_on(tls_files, tmp_path):
             req = SimpleNamespace(peer="127.0.0.1", method="GET", path="/")
             assert await app.uploads_router.handle(req) == (200, "ok", {"Allow": entry.uploads.ALLOW})
             assert app.uploads_router.handlers == [app.uploads_handler, up.uploads_handler]
+            assert at_open == [2]  # the extra robot's handler was in before the port opened
             down.writer.close()
             robot_up.writer.close()
         finally:

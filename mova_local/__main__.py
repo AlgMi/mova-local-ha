@@ -649,7 +649,9 @@ async def start(cfg, root, host=None):
             app.api_server = await cloud_api.serve(where["api"], cfg.api_port, app.api, tls)
             app.held.add((cfg.api_port, "tcp"))
         app.uploads_handler = uploads.Uploads(store, cfg.device_ip, vault=vault, on_frame=take_frame)
-        app.uploads_router = uploads.Router(app.uploads_handler)  # extra robots' uploads join it below
+        app.uploads_router = uploads.Router(app.uploads_handler)
+        for x in app.extra:  # before the port opens, so no extra robot's upload reaches the first robot's handler
+            app.uploads_router.add(x.uploads_handler)
         app.uploads = await uploads.serve(where["uploads"], cfg.upload_http_port, app.uploads_router)  # plain HTTP
         app.held.add((cfg.upload_http_port, "tcp"))
         if cfg.hub:
@@ -700,8 +702,6 @@ async def start(cfg, root, host=None):
         app.extras.rooms = app.discovery._room_ids  # F9: room schedules need the map's room ids
         app.discovery.start()
     for x in app.extra:
-        if app.uploads is not None:
-            app.uploads_router.add(x.uploads_handler)
         if cfg.mqtt_host and not setup_mode:
             x.discovery = Discovery(x.cfg, x.broker, x.robot, x.store, x.extras, voices.Voices(x.robot, x.cfg),
                                     x.forward, ctx=x.ctx, photos=x.photo_export)
