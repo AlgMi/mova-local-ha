@@ -1,5 +1,6 @@
 """Add-on options (RULES §2, without upload_https_port / upload_scheme) as a frozen dataclass."""
 import dataclasses
+import ipaddress
 import json
 import os
 import re
@@ -31,6 +32,8 @@ def _opt(kind, default=_REQUIRED, secret=False):
 class Config:
     # PHASE2 D1: optional; empty starts the add-on in setup mode (slice W)
     advertise_host: str = _opt("str?", "")
+    bind_host: str = _opt("str?", "")  # "" = advertise_host; set when this host does not own advertise_host
+    integration_host: str = _opt("str?", "")  # "" = advertise_host; the broker host the integration is given
     tls_cert_file: str = _opt("str?", "")
     tls_key_file: str = _opt("str?", "")
     # robot and integration identity
@@ -116,6 +119,14 @@ def _valid(kind, value):
     return isinstance(value, str) and (kind == "str?" or value != "")
 
 
+def _ipv4(value, unspecified):
+    try:
+        ip = ipaddress.IPv4Address(value)
+    except ValueError:
+        return False
+    return unspecified or not ip.is_unspecified
+
+
 def load(path="/data/options.json") -> Config:
     with open(path) as f:
         raw = json.load(f)
@@ -141,6 +152,9 @@ def load(path="/data/options.json") -> Config:
     for name in ("device_uid", "device_model", "region"):
         if name in values and _TOPIC_UNSAFE.search(values[name]):
             errors.append(f"{name}: must not contain / + # or NUL (used in MQTT topics)")
+    for name in ("bind_host", "integration_host"):  # both reach a bind or bindDomain as they are
+        if values.get(name) and not _ipv4(values[name], unspecified=name == "bind_host"):
+            errors.append(f"{name}: must be empty or an IPv4 address")
     passthrough = values.get("hub_passthrough")
     if passthrough and not ((m := _HOST_PORT.fullmatch(passthrough)) and 1 <= int(m.group(1)) <= 65535):
         errors.append("hub_passthrough: must be empty or host:port")

@@ -9,6 +9,7 @@ Listeners (C3), host network. `host` given (tests) binds every listener there in
     robot MQTT 19974 all | uploads 19980 advertise_host | API 13267 advertise_host, only with integration_api
     web 8099 loopback + the Supervisor network address when this host has it [inferred, Q6]
     hub 8883 all, STUN advertise_host, hub HTTP 127.0.0.1:18080 (hub.start_embedded) | DNS 53/udp advertise_host
+    bind_host, when set, replaces advertise_host as the bind address of uploads, API and DNS (not STUN)
 
 Setup routes (peer class "ingress", provider SetupRoutes):
     GET  /api/setup/preflight   {"ok": true, "checks": [Result.as_dict(), ...]} of the last preflight.run_all, run again on request at most
@@ -67,11 +68,11 @@ def binds(cfg, host):
     """Bind address per listener (C3). host given: everything binds there (tests)."""
     if host is not None:
         return dict.fromkeys(("broker", "api", "uploads", "web", "hub_mqtt", "dns"), host)
-    adv = cfg.advertise_host or None
+    local = cfg.bind_host or cfg.advertise_host or None
     supervised = _token() is not None  # plain Docker: 172.30.32.1 may be a Docker bridge, never bound there
     supervisor = [web.SUPERVISOR_GATEWAY] if supervised and preflight.is_local(web.SUPERVISOR_GATEWAY) else []
-    return {"broker": None, "api": adv, "uploads": adv, "web": ["127.0.0.1", *supervisor], "hub_mqtt": None,
-            "dns": adv}
+    return {"broker": None, "api": local, "uploads": local, "web": ["127.0.0.1", *supervisor], "hub_mqtt": None,
+            "dns": local}
 
 
 def dns_names(cfg):
@@ -83,18 +84,26 @@ def dns_names(cfg):
     return names
 
 
+def dns_overrides(cfg):
+    """The API name answers `integration_host`: that option exists because Home Assistant cannot reach advertise_host."""
+    if not (cfg.integration_api and cfg.integration_host):
+        return {}
+    return {f"{cfg.region}.{cfg.api_domain}": cfg.integration_host}
+
+
 def port_list(cfg, setup_mode):
     """(port, proto, bind host) of the listeners this start will open (D5 ports check); port 0 = any, left out."""
     adv = cfg.advertise_host
+    local = cfg.bind_host or adv
     out = [(cfg.web_port, "tcp", "127.0.0.1")]
     if not setup_mode:
-        out += [(cfg.broker_port, "tcp", ""), (cfg.upload_http_port, "tcp", adv)]
+        out += [(cfg.broker_port, "tcp", ""), (cfg.upload_http_port, "tcp", local)]
         if cfg.integration_api:
-            out.append((cfg.api_port, "tcp", adv))
+            out.append((cfg.api_port, "tcp", local))
         if cfg.hub:
             out += [(HUB_PORTS[0][0], "tcp", ""), (HUB_PORTS[1][0], "udp", adv), (HUB_PORTS[2][0], "tcp", "127.0.0.1")]
     if cfg.dns == "on":
-        out.append((53, "udp", adv))
+        out.append((53, "udp", local))
     return [p for p in out if p[0]]
 
 
@@ -314,7 +323,8 @@ async def run_preflight(app):
     ctx = preflight.Context(
         advertise_host=cfg.advertise_host, broker_port=cfg.broker_port, vendor_port=cfg.vendor_broker_port,
         entity_id_check=cfg.entity_id_check, ports=[p for p in app.ports if (p[0], p[1]) not in app.held],
-        dns_names=dns_names(cfg), cert_file=cfg.tls_cert_file, key_file=cfg.tls_key_file,
+        bind_host=cfg.bind_host, dns_names=dns_names(cfg), dns_overrides=dns_overrides(cfg), cert_file=cfg.tls_cert_file,
+        key_file=cfg.tls_key_file,
         broker_stats=None if app.setup_mode else BrokerStats(app), mqtt_probe=mqtt_probe(cfg),
         entity_owner=entity_owner(cfg, app.broker.did), hub=HubCheck(app) if app.hub is not None else None)
     busy = app.camera.viewers > 0
@@ -355,7 +365,8 @@ class SetupRoutes:
             if loop.time() - self.at >= PREFLIGHT_PERIOD:
                 _, self.results = await run_preflight(self.app)
                 self.at = loop.time()
-        return 200, {"ok": True, "checks": self.results, "dns_names": dns_names(self.app.cfg)}, {}
+        return 200, {"ok": True, "checks": self.results, "dns_names": dns_names(self.app.cfg),
+                     "dns_overrides": dns_overrides(self.app.cfg)}, {}
 
     async def _map_request(self, ctx, req, body):
         if body:
@@ -410,7 +421,7 @@ async def _restart_hub(app, ip, bind):
 
 async def start_dns(cfg, names, bind):
     try:
-        return await dnsd.start(names, cfg.advertise_host, bind), None
+        return await dnsd.start(names, cfg.advertise_host, bind, overrides=dns_overrides(cfg)), None
     except (OSError, ValueError) as e:  # port 53 taken, or no IPv4 advertise_host: the add-on stays up
         log.error("built-in DNS not started: %s", type(e).__name__)
         return None, type(e).__name__

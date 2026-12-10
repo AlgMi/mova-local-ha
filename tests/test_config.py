@@ -97,6 +97,17 @@ def test_bad_types(tmp_path, bad):
         load(write(tmp_path, {**REQUIRED, **bad}))
 
 
+@pytest.mark.parametrize("bad", [
+    {"bind_host": "0.0.0.0 "}, {"bind_host": "nas.example.test"}, {"bind_host": "::"},
+    {"integration_host": "192.0.2.5:19973"}, {"integration_host": "0.0.0.0"},
+])
+def test_bind_and_integration_host_are_ipv4(tmp_path, bad):
+    with pytest.raises(ConfigError, match=f"{next(iter(bad))}: must be empty or an IPv4 address"):
+        load(write(tmp_path, {**REQUIRED, **bad}))
+    cfg = load(write(tmp_path, {**REQUIRED, "bind_host": "0.0.0.0", "integration_host": "192.0.2.5"}))
+    assert (cfg.bind_host, cfg.integration_host) == ("0.0.0.0", "192.0.2.5")
+
+
 def test_not_an_object(tmp_path):
     p = tmp_path / "options.json"
     p.write_text("[]")

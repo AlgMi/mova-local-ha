@@ -147,6 +147,18 @@ def test_advertise_host_fail(host, outcome):
     assert (r.id, r.ok, r.outcome) == ("advertise_host", False, outcome)
 
 
+def test_advertise_host_forwarded_passes_with_bind_host():
+    r = run(pf.check_advertise_host("192.0.2.1", bind_host="0.0.0.0"))
+    assert (r.ok, r.outcome) == (True, "ok") and "0.0.0.0" in r.message
+
+
+def test_advertise_host_forwarded_fails_with_a_foreign_bind_host_or_the_hub():
+    r = run(pf.check_advertise_host("192.0.2.1", bind_host="198.51.100.7"))
+    assert (r.ok, r.outcome) == (False, "bind_not_local")
+    r = run(pf.check_advertise_host("192.0.2.1", bind_host="0.0.0.0", hub=True))
+    assert (r.ok, r.outcome) == (False, "hub_needs_local") and "STUN" in r.message
+
+
 def test_advertise_host_unset_suggests_discovered(monkeypatch):
     monkeypatch.setattr(pf, "discover_advertise_host", lambda: "192.0.2.10")
     r = run(pf.check_advertise_host(""))
@@ -258,6 +270,13 @@ def test_dns_wrong_answer():
     (r,) = _dns({}, [NAME], answer="198.51.100.7")
     assert (r.ok, r.outcome) == (False, "wrong_answer")
     assert r.detail["answers"] == ["198.51.100.7"] and r.detail["expected"] == EXPECTED
+
+
+def test_dns_override_expects_its_own_answer():
+    other = "198.51.100.5"
+    (r,) = run(_with_resolver({}, lambda port: pf.check_dns("127.0.0.1", [NAME], EXPECTED, port=port, timeout=0.3,
+                                                             overrides={NAME: other}), other))
+    assert (r.ok, r.detail["expected"]) == (True, other)
 
 
 @pytest.mark.parametrize("mode,outcome", [
@@ -559,7 +578,7 @@ def test_run_all_never_raises(monkeypatch):
 def test_run_all_resolver_defaults_to_gateway(monkeypatch):
     seen = {}
 
-    async def fake_dns(resolver, names, expected, port=53, timeout=2.0):
+    async def fake_dns(resolver, names, expected, port=53, timeout=2.0, overrides=None):
         seen["resolver"], seen["expected"] = resolver, expected
         return []
     monkeypatch.setattr(pf, "default_gateway", lambda: "192.0.2.1")

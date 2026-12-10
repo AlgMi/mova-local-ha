@@ -36,6 +36,8 @@ Block the robot from the internet in your router. Real-time video needs this: wh
 ## Options
 
 - `advertise_host`: the IP address of your Home Assistant host (`<HA_IP>`), as the robot sees it. Empty = the host's primary address, shown on the setup page.
+- `bind_host`: leave empty on Home Assistant OS. Set `0.0.0.0` when the robot reaches Home Assistant through a port forward, so `advertise_host` is not an address of this host. Real-time video with the built-in hub still needs `advertise_host` to be an address of this host: its STUN port binds it.
+- `integration_host`: leave empty unless Home Assistant cannot reach `advertise_host`, as with a port forward that only the robot passes through. It is the broker address the Tasshack integration is given, and the address its API name resolves to; empty = `advertise_host`.
 - `tls_cert_file`, `tls_key_file`: see above.
 - `device_id`: the robot's DID. If you leave it empty, the add-on learns it the first time the robot connects and keeps it.
 - `vendor`: the cloud the robot was paired with, `mova` (default) or `dreame`. A Dreame robot also needs `broker_port` 19973 and its own `device_model` and `device_name`.

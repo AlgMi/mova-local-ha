@@ -7,32 +7,34 @@
 const IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/i;
 
-// D3 recipes: copy-paste blocks for the exact names given and this machine's address. Nothing else goes in.
-function recipes(names, ip) {
-  const ok = (Array.isArray(names) ? names : []).filter(n => typeof n === "string" && HOST.test(n));
+// D3 recipes: copy-paste blocks for the exact names given and this machine's address, or a name's own address from
+// `overrides` (the API name answers integration_host). Nothing else goes in.
+function recipes(names, ip, overrides) {
+  const at = n => (overrides || {})[n] || ip;
+  const ok = (Array.isArray(names) ? names : []).filter(n => typeof n === "string" && HOST.test(n) && IPV4.test(at(n)));
   if (!ok.length || typeof ip !== "string" || !IPV4.test(ip)) return [];
   const each = f => ok.map(f).join("\n");
   const host = n => n.slice(0, n.indexOf("."));
   const domain = n => n.slice(n.indexOf(".") + 1);
   return [
     {title: "AdGuard Home", where: "Filters, DNS rewrites: add one rewrite per line (domain, then answer).",
-     text: each(n => `${n}  ${ip}`)},
+     text: each(n => `${n}  ${at(n)}`)},
     {title: "Pi-hole", where: "Settings, Local DNS Records: add one record per line (address, then domain).",
-     text: each(n => `${ip} ${n}`)},
+     text: each(n => `${at(n)} ${n}`)},
     {title: "dnsmasq", where: "Add these lines to the dnsmasq configuration, then restart dnsmasq.",
-     text: each(n => `host-record=${n},${ip}`)},
+     text: each(n => `host-record=${n},${at(n)}`)},
     {title: "OpenWrt", where: "Run on the router over SSH (one host entry per name).",
-     text: each(n => `uci add dhcp domain\nuci set dhcp.@domain[-1].name='${n}'\nuci set dhcp.@domain[-1].ip='${ip}'`)
+     text: each(n => `uci add dhcp domain\nuci set dhcp.@domain[-1].name='${n}'\nuci set dhcp.@domain[-1].ip='${at(n)}'`)
        + "\nuci commit dhcp\nservice dnsmasq restart"},
     {title: "UniFi", where: "Network application, Settings, DNS records: one record of type A per line.",
-     text: each(n => `A  ${n}  ${ip}`)},
+     text: each(n => `A  ${n}  ${at(n)}`)},
     {title: "OPNsense or pfSense (Unbound)", where: "Unbound DNS (pfSense: DNS Resolver), Host Overrides: one override per line.",
-     text: each(n => `${n}:  Host: ${host(n)}  Domain: ${domain(n)}  Type: A  IP: ${ip}`)},
+     text: each(n => `${n}:  Host: ${host(n)}  Domain: ${domain(n)}  Type: A  IP: ${at(n)}`)},
     {title: "MikroTik", where: "Paste in the RouterOS terminal.",
-     text: each(n => `/ip dns static add name=${n} type=A address=${ip} ttl=5m`)},
+     text: each(n => `/ip dns static add name=${n} type=A address=${at(n)} ttl=5m`)},
     {title: "Technitium DNS", where: "Zones, Add Zone (Primary) named exactly the name, then an A record at @. " +
        "Use a short TTL such as 300 s, so a change of address reaches the robot soon.",
-     text: each(n => `Zone: ${n}  Record: @  Type: A  IPv4: ${ip}  TTL: 300`)},
+     text: each(n => `Zone: ${n}  Record: @  Type: A  IPv4: ${at(n)}  TTL: 300`)},
   ];
 }
 
@@ -218,6 +220,7 @@ async function loadChecks() {
   S.checksCode = res.status;
   S.checks = res.status === 200 ? checksOf(res.data) : null;
   S.names = S.checks ? dnsNames(res.data, S.checks) : [];
+  S.overrides = res.data && res.data.dns_overrides;
 }
 
 async function refresh() {
@@ -291,8 +294,9 @@ function renderRecipes() {
   const box = $("recipes");
   box.replaceChildren();
   const ip = S.status && S.status.settings ? S.status.settings.advertise_host : "";
-  const list = recipes(S.names, ip);
-  say("recipes-note", list.length ? `Names the robot needs: ${S.names.length}. Answer: ${ip}.`
+  const list = recipes(S.names, ip, S.overrides);
+  const own = Object.entries(S.overrides || {}).map(([n, v]) => `, ${n}: ${v}`).join("");
+  say("recipes-note", list.length ? `Names the robot needs: ${S.names.length}. Answer: ${ip}${own}.`
     : !ip ? "Set this machine's address (step 2) to see the recipes."
     : "The names are not known yet: they come from the pre-flight DNS checks (step 1).");
   for (const r of list) {

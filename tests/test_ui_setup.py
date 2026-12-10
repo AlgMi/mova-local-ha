@@ -198,6 +198,21 @@ def test_recipes_use_only_the_names_given(tmp_path):
     assert bad_name == full  # a name that is not a DNS name is left out
 
 
+def test_recipes_give_an_overridden_name_its_own_address():
+    names = ["robot-mqtt.example.test", "api.example.test"]
+    ip, other = "192.0.2.10", "198.51.100.5"
+    ov = json.dumps({names[1]: other})
+    full, api_only, bad = _node(
+        f";this.out = [recipes({json.dumps(names)}, {json.dumps(ip)}, {ov}), recipes({json.dumps(names[1:])}, "
+        f"{json.dumps(ip)}, {ov}), recipes({json.dumps(names)}, {json.dumps(ip)}, {{{json.dumps(names[1])}: 'not-an-ip'}})];")
+    assert len(full) == len(api_only) >= 7
+    for r in full:
+        assert r["text"].count(ip) == 1 and r["text"].count(other) == 1, r["title"]
+    for r in api_only:
+        assert other in r["text"] and ip not in r["text"], r["title"]
+    assert all(names[1] not in r["text"] for r in bad)  # an override that is not IPv4: the name is left out
+
+
 # ---------------------------------------------------------------- the page provider
 
 def test_provider_shape():

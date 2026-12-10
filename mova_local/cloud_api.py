@@ -105,7 +105,7 @@ class CloudApi:
         """HA-INTEGRATION §3.3. masterUid from config only (R7)."""
         did, c = self.broker.did, self.cfg
         return {"did": int(did), "model": c.device_model, "subModel": c.device_model, "masterUid": c.device_uid,
-                "bindDomain": f"{c.advertise_host}:{c.broker_port}",
+                "bindDomain": f"{c.integration_host or c.advertise_host}:{c.broker_port}",
                 "property": json.dumps({"iotId": f"{did}-local"}), "mac": c.mac or "00:00:00:00:00:00",
                 "ver": self.robot.firmware or "", "name": c.device_name, "customName": c.device_name,
                 "deviceInfo": {"model": c.device_model, "displayName": c.device_name}}

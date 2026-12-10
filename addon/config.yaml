@@ -32,6 +32,8 @@ map:
   - "media:rw"
 options:
   advertise_host: ""
+  bind_host: ""
+  integration_host: ""
   tls_cert_file: ""
   tls_key_file: ""
   device_id: ""
@@ -81,6 +83,8 @@ options:
   log_level: "info"
 schema:
   advertise_host: "str?"
+  bind_host: "str?"
+  integration_host: "str?"
   tls_cert_file: "str?"
   tls_key_file: "str?"
   device_id: "str?"

@@ -2,10 +2,12 @@
 import asyncio
 import contextlib
 import json
+from types import SimpleNamespace
 
 from conftest import DID, MODEL, UID, Client, client_ssl, http_request
 
 from mova_local import mqtt_codec as m
+from mova_local.cloud_api import CloudApi
 from mova_local.__main__ import start, stop
 from mova_local.config import Config
 
@@ -45,6 +47,15 @@ async def app_ctx(tls_files, tmp_path, robot=True, **kw):
         yield app, c, aport, bport
     finally:
         await stop(app)
+
+
+def test_bind_domain_prefers_integration_host(tls_files):
+    def record(**kw):
+        api = CloudApi(cfg(tls_files, broker_port=19974, **kw), SimpleNamespace(did=DID),
+                       SimpleNamespace(firmware=""), None, None)
+        return api.device_record()["bindDomain"]
+    assert record() == "192.0.2.10:19974"
+    assert record(integration_host="198.51.100.5") == "198.51.100.5:19974"
 
 
 async def api(port, path, body=None, form=None):

@@ -2,9 +2,10 @@
 
 API for the wiring slice (W):
 
-    server = await dnsd.start(names, answer_ip, bind, port=53)
+    server = await dnsd.start(names, answer_ip, bind, port=53, overrides=None)
         names      iterable of exact host names (case and a trailing dot ignored; no wildcards, R10)
         answer_ip  IPv4 string put in every A answer (`<HA_IP>`); ValueError if it is not IPv4
+        overrides  {name: IPv4 string} answered instead of `answer_ip` for those of `names` (`integration_host`)
         bind       the one address to listen on (`advertise_host`); an OSError from the bind propagates
         port       53 by default; 0 picks a free port (tests), read it back from `server.port`
     server.seen()  names asked for, newest last, lowercase, at most MAX_SEEN, refused names included
@@ -12,7 +13,7 @@ API for the wiring slice (W):
     server.stop()  closes the socket; safe to call twice
 
 Answers, for one-question standard queries from LAN sources (RFC 1918, link-local, loopback):
-A for a listed name -> `answer_ip`, TTL 60. AAAA for a listed name -> NOERROR, no data.
+A for a listed name -> its override, else `answer_ip`, TTL 60. AAAA for a listed name -> NOERROR, no data.
 Anything else (other names, other types, other classes) -> REFUSED.
 Dropped without a reply: other sources, responses, non-QUERY opcodes, not exactly one question, packets
 shorter than a header or over 512 bytes, truncated questions, compression pointers or reserved label types
@@ -69,25 +70,29 @@ def _question(data):
     return flags, ".".join(labels), qtype, qclass, pos + 4
 
 
-def answer(data, names, ip):
-    """(name, reply) for a query, or None to drop it. `names`: set of lowercase names; `ip`: 4 bytes."""
+def answer(data, ips):
+    """(name, reply) for a query, or None to drop it. `ips`: lowercase name -> 4 bytes."""
     q = _question(data)
     if q is None:
         return None
     flags, name, qtype, qclass, end = q
-    listed = name in names and qclass == IN and qtype in (A, AAAA)
+    listed = name in ips and qclass == IN and qtype in (A, AAAA)
     with_a = listed and qtype == A
     out_flags = 0x8000 | (flags & 0x0100) | (0x0400 if listed else REFUSED)  # QR, RD copied, AA or REFUSED
     reply = struct.pack(">HHHHHH", struct.unpack(">H", data[:2])[0], out_flags, 1, int(with_a), 0, 0) + data[12:end]
     if with_a:
-        reply += struct.pack(">HHHLH", 0xC00C, A, IN, TTL, 4) + ip
+        reply += struct.pack(">HHHLH", 0xC00C, A, IN, TTL, 4) + ips[name]
     return name, reply
 
 
 class Server(asyncio.DatagramProtocol):
-    def __init__(self, names, answer_ip, clock=time.monotonic):
-        self.ip = ipaddress.IPv4Address(answer_ip).packed
-        self.names = frozenset(n.lower().rstrip(".") for n in names)
+    def __init__(self, names, answer_ip, clock=time.monotonic, overrides=None):
+        def key(n):
+            return n.lower().rstrip(".")
+        ip = ipaddress.IPv4Address(answer_ip).packed
+        extra = {key(n): ipaddress.IPv4Address(v).packed for n, v in (overrides or {}).items()}
+        self.ips = {key(n): extra.get(key(n), ip) for n in names}
+        self.names = frozenset(self.ips)
         self.transport = None
         self._seen = {}  # name -> None, oldest first
         self._clock = clock
@@ -104,7 +109,7 @@ class Server(asyncio.DatagramProtocol):
         try:
             if not _lan(addr[0]):
                 return
-            result = answer(data, self.names, self.ip)
+            result = answer(data, self.ips)
             if result is None:
                 return
             name, reply = result
@@ -138,8 +143,8 @@ class Server(asyncio.DatagramProtocol):
             self.transport.close()
 
 
-async def start(names, answer_ip, bind, port=53):
-    server = Server(names, answer_ip)  # validates answer_ip before anything binds
+async def start(names, answer_ip, bind, port=53, overrides=None):
+    server = Server(names, answer_ip, overrides=overrides)  # validates the addresses before anything binds
     await asyncio.get_running_loop().create_datagram_endpoint(lambda: server, local_addr=(bind, port))
     log.info("built-in DNS on port %d for %d names", server.port, len(server.names))
     return server

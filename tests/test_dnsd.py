@@ -103,6 +103,18 @@ def test_listed_name_matches_without_case_or_trailing_dot_in_the_list():
     assert parse(reply)["answers"][0][4] == socket.inet_aton(ANSWER)
 
 
+def test_override_answers_its_name_only():
+    server = dnsd.Server(LISTED, ANSWER, overrides={"STUN.example.invalid.": "198.51.100.5", "other.example.invalid": "198.51.100.6"})
+    server.connection_made(Wire())
+    [stun] = ask(server, query("stun.example.invalid"))
+    [mqtt] = ask(server, query("mqtt.example.invalid"))
+    assert parse(stun)["answers"][0][4] == socket.inet_aton("198.51.100.5")
+    assert parse(mqtt)["answers"][0][4] == socket.inet_aton(ANSWER)
+    assert server.names == {"mqtt.example.invalid", "stun.example.invalid"}  # an override lists no name of its own
+    with pytest.raises(ValueError):
+        dnsd.Server(LISTED, ANSWER, overrides={"mqtt.example.invalid": "not-an-ip"})
+
+
 def test_aaaa_for_listed_name_is_noerror_with_no_data():
     server = make()
     [control] = ask(server, query("mqtt.example.invalid", A))

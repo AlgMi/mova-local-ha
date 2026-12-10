@@ -76,9 +76,11 @@ class Result:
 @dataclasses.dataclass
 class Context:
     advertise_host: str = ""
+    bind_host: str = ""
     ports: list = dataclasses.field(default_factory=list)  # (port, "tcp"|"udp", bind host; "" = all)
     resolver: str | None = None  # None: the default gateway
     dns_names: list = dataclasses.field(default_factory=list)
+    dns_overrides: dict = dataclasses.field(default_factory=dict)  # name -> expected answer instead of expected_ip
     cert_file: str = ""
     key_file: str = ""
     broker_stats: object = None
@@ -210,7 +212,7 @@ def default_gateway(route_table="/proc/net/route"):
     return None
 
 
-async def check_advertise_host(host):
+async def check_advertise_host(host, bind_host="", hub=False):
     def fail(outcome, msg, **detail):
         return Result("advertise_host", False, outcome, msg, detail)
     if not host:
@@ -227,6 +229,18 @@ async def check_advertise_host(host):
         local = is_local(host)
     except OSError as e:
         return fail("bind_error", f"{host} could not be tested", errno=errno.errorcode.get(e.errno, str(e.errno)))
+    if not local and bind_host:  # a port forward or a bridge container: the robot reaches us through it
+        try:
+            bind_ok = bind_host == "0.0.0.0" or is_local(bind_host)
+        except OSError:
+            bind_ok = False
+        if not bind_ok:
+            return fail("bind_not_local", f"bind_host {bind_host} is not an address of this machine")
+        if hub:
+            return fail("hub_needs_local", f"{host} is not an address of this machine, and the built-in hub's STUN "
+                                           "port binds advertise_host: real-time video needs it local")
+        return Result("advertise_host", True, "ok",
+                      f"{host} is not an address of this machine; listening on {bind_host}", {})
     if not local:
         return fail("not_local", f"{host} is not an address of this machine", suggested=discover_advertise_host())
     return Result("advertise_host", True, "ok", f"{host} is an address of this machine", {})
@@ -327,14 +341,16 @@ async def _check_name(resolver, name, expected, port, timeout):
     return Result(rid, True, "ok", f"{name} answers {expected}", {**detail, "answers": ips})
 
 
-async def check_dns(resolver, names, expected, port=53, timeout=2.0):
-    """One result per name, in order."""
+async def check_dns(resolver, names, expected, port=53, timeout=2.0, overrides=None):
+    """One result per name, in order. `overrides`: name -> the answer expected instead of `expected`."""
     try:
         ipaddress.IPv4Address(resolver or "")
     except ValueError:
         return [Result("dns", False, "no_resolver", "no DNS server to ask: name one by its IPv4 address",
                        {"resolver": resolver})]
-    return list(await asyncio.gather(*(_check_name(resolver, n, expected, port, timeout) for n in names)))
+    overrides = overrides or {}
+    return list(await asyncio.gather(*(_check_name(resolver, n, overrides.get(n, expected), port, timeout)
+                                       for n in names)))
 
 
 # ---------------------------------------------------------------- certificate (D2 step 2)
@@ -507,10 +523,10 @@ async def run_all(ctx):
             return await check_python(getattr(hub, "psk_self_test", None))
         jobs.append(("python_psk", python_psk()))
     jobs.append(("ports", check_ports(ctx.ports)))
-    jobs.append(("advertise_host", check_advertise_host(ctx.advertise_host)))
+    jobs.append(("advertise_host", check_advertise_host(ctx.advertise_host, ctx.bind_host, ctx.hub is not None)))
     if ctx.dns_names:
         jobs.append(("dns", check_dns(ctx.resolver or default_gateway(), ctx.dns_names, ctx.expected_ip or ctx.advertise_host,
-                                      port=ctx.dns_port, timeout=ctx.dns_timeout)))
+                                      port=ctx.dns_port, timeout=ctx.dns_timeout, overrides=ctx.dns_overrides)))
     jobs += [("certificate", check_certificate(ctx.cert_file, ctx.key_file)),
              ("robot", check_robot(ctx.broker_stats, wait=ctx.robot_wait, broker_port=ctx.broker_port,
                                    vendor_port=ctx.vendor_port)),
