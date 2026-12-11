@@ -35,7 +35,7 @@ The robot stays on its stock firmware. To go back to the vendor cloud, you turn 
 - **Voice:** Home Assistant text-to-speech through the robot's speaker, and the 22 official voice packs served locally.
 - **Guard rails:** every command passes one guard that refuses the factory reset, the factory test service and any second upload of the same robot file.
 
-Tested on a MOVA V50 Ultra, firmware 4.3.9. Other MOVA and Dreame models may speak the same protocol, but nobody has tried yet.
+Developed and tested on a MOVA V50 Ultra, firmware 4.3.9. Users run it on other MOVA and Dreame models too: see "Does it work with my MOVA or Dreame model?" in the FAQ below.
 
 ## Screenshots
 
@@ -102,7 +102,7 @@ You need:
 
 1. A certificate chain and key the robot accepts (see above).
 2. Local DNS overrides for the robot's cloud names, or the add-on's own DNS server (option `dns`).
-3. A router rule that keeps the robot off the internet (real-time video needs it).
+3. A router rule that keeps the robot off the internet (real-time video needs it). Block its traffic but keep its DNS working: the robot checks it is online by looking up well-known sites ([addon/README.md](addon/README.md#block-the-robots-internet-access)).
 4. Home Assistant OS or Supervised, and an MQTT broker. With `mqtt_host` empty the add-on asks the Supervisor for the Mosquitto broker add-on.
 
 No Supervisor (Home Assistant Container or Core)? Run it as a plain Docker container: [docs/DOCKER.md](docs/DOCKER.md).
@@ -155,6 +155,8 @@ The project is developed and tested on a MOVA V50 Ultra (`mova.vacuum.r2582a`, f
 | Model | Model id | Reported in |
 |---|---|---|
 | MOVA P10 Pro Ultra V1 | `mova.vacuum.r2491a` | [#3](https://github.com/JustAnotherPU/mova-local-ha/issues/3) |
+| MOVA Z60 Ultra Roller Complete | `mova.vacuum.r9540a` | [#12](https://github.com/JustAnotherPU/mova-local-ha/issues/12) |
+| MOVA V50 Ultra Complete (two on one add-on) | `mova.vacuum.r2582c` | [#4](https://github.com/JustAnotherPU/mova-local-ha/pull/4) |
 | MOVA E40 Ultra | | Reddit (firmware 4.3.9_1801) |
 | Dreame X50 Ultra (US) | `dreame.vacuum.r2489k` | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2) |
 | Dreame X50 Ultra (EU) | `dreame.vacuum.r9538a` | [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2) |
@@ -163,7 +165,7 @@ The project is developed and tested on a MOVA V50 Ultra (`mova.vacuum.r2582a`, f
 | Dreame | `dreame.vacuum.r2338a` | [#10](https://github.com/JustAnotherPU/mova-local-ha/issues/10) |
 | Dreame X40 Ultra | `dreame.vacuum.r2449a` | a user's write-up |
 
-Dreame robots need `vendor: dreame` and `broker_port: 19973` ([docs/DOCKER.md](docs/DOCKER.md#dreame-robots)). Video works differently from model to model: on Dreame it is not solved yet (#2). If you try another model, please open an issue with the result, good or bad.
+Dreame robots need `vendor: dreame` and `broker_port: 19973` ([docs/DOCKER.md](docs/DOCKER.md#dreame-robots)). Video works differently from model to model: near-live video works on the EU X50, not yet on the US X50 (#2). If you try another model, please open an issue with the result, good or bad.
 </details>
 
 <details>
