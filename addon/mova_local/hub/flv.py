@@ -7,6 +7,7 @@ stdin and their result lines on stderr (talk.LiveTalk). The puller is our own cl
 inferred: the source-IP allowlist covers /status as well as /live.flv.
 """
 import asyncio
+import contextlib
 import logging
 import os
 import sys
@@ -15,6 +16,7 @@ from .xnet import info as xinfo
 from .. import httpd
 from ..broker import _peer_ip
 from .talk import ROOT, LiveTalk, end
+from .xnet.client import NOT_READY
 
 log = logging.getLogger(__name__)
 
@@ -88,12 +90,22 @@ class Flv:
                                                     stderr=asyncio.subprocess.PIPE,
                                                     env={"PATH": os.defpath, "PYTHONPATH": ROOT})
         live = LiveTalk(proc)  # also passes the puller's log lines on
+        eof = False
         try:
             first = await asyncio.wait_for(proc.stdout.read(httpd.CHUNK), FIRST_CHUNK)
+            eof = not first
         except TimeoutError:
             first = b""
         if not first:
+            if eof:  # the puller ended by itself: let its exit code arrive before end() could signal it
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(proc.wait(), 2)
             await end(proc)
+            if proc.returncode == NOT_READY:
+                # live 13/12 (V50): after its Wi-Fi reconnects (an add-on restart is enough) the robot's video service
+                # answers at no address until it reports a new one, a minute or two later
+                log.info("the robot's video service does not answer at the address it reported")
+                return 504, {"error": "the robot's video service is unreachable"}, {}
             log.debug("the puller gave no data (exit %s)", proc.returncode)  # expected while the robot starts up
             return 502, {"error": "no video from the robot"}, {}
         head, deadline = bytearray(first), asyncio.get_running_loop().time() + VIDEO_WAIT

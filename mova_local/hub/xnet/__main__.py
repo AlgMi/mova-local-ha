@@ -127,7 +127,7 @@ async def pull(info, agent_ip, pk, dn, out=None, talk=False):
     stop = stop_on_signals()
     s = await open_session(info, agent_ip, pk, dn)
     if s is None:
-        return 1
+        return client.NOT_READY
     err("[event] ready")
     pipe = await pipe_writer() if out is None else None
     out = out if out is not None else sys.stdout.buffer

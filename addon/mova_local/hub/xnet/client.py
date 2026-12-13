@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 
 AGENT_PORT = 20002
 UA = "xnet/1.0.0"
+NOT_READY = 75  # exit code of `live`/`pull` when no session opens (EX_TEMPFAIL): the hub answers 504, not 502
 HANDSHAKE_TIMEOUT = 15.0  # as the wrapper: 15 s to get ready
 RESEND = 0.5  # inferred: offer resend interval
 TICK = 0.005

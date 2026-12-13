@@ -756,8 +756,11 @@ class Camera:
         Returns (status, reader, writer)."""
         # inferred: a plain HTTP/1.1 GET with Connection: close; the spec gives only the timeouts
         u = urlsplit(self.rt_url)
-        reader, writer = await asyncio.wait_for(asyncio.open_connection(u.hostname, u.port or 80),
-                                                RT_CONNECT_TIMEOUT)
+        try:
+            reader, writer = await asyncio.wait_for(asyncio.open_connection(u.hostname, u.port or 80),
+                                                    RT_CONNECT_TIMEOUT)
+        except TimeoutError:
+            raise OSError("hub connect timed out") from None  # not a read timeout: "hub not reachable"
         try:
             target = (u.path or "/") + (f"?{u.query}" if u.query else "")
             writer.write(f"GET {target} HTTP/1.1\r\nHost: {u.netloc}\r\nConnection: close\r\n\r\n".encode())
@@ -818,7 +821,7 @@ class Camera:
                     writer.close()
                     await asyncio.sleep(2)
                     continue
-                if status != 502 or attempt == RT_ATTEMPTS - 1 or self._clock() - started >= RT_TOTAL:
+                if status not in (502, 504) or attempt == RT_ATTEMPTS - 1 or self._clock() - started >= RT_TOTAL:
                     break
                 attempt += 1
                 writer.close()  # 502 = the puller got no video: retry on the same open monitor
@@ -832,7 +835,9 @@ class Camera:
         if status != 200:
             writer.close()
             await close()
-            hint = " (the robot sends no live video during Do Not Disturb)" if status == 502 else ""  # live 06/12
+            hint = {502: " (the robot sends no live video during Do Not Disturb)",  # live 06/12
+                    504: " (the robot's video service is reconnecting, as after an add-on restart: try again in a "
+                         "minute or two)"}.get(status, "")  # live 13/12
             return 502, {"error": f"hub answered {status}{hint}"}, {}
 
         async def read():

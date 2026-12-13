@@ -353,6 +353,14 @@ def test_pull_stops_soon_when_the_robot_never_answers(lan_loopback, monkeypatch,
     assert d.closed.done()  # the robot is told the connection is over
 
 
+def test_pull_exits_not_ready_when_no_session_opens(monkeypatch):
+    """The hub tells an unreachable video service (504) from an unanswered pull (502) by this exit code."""
+    async def no_session(*_):
+        return None
+    monkeypatch.setattr(cli, "open_session", no_session)
+    assert asyncio.run(cli.pull("x", "127.0.0.1", PK, DN, out=io.BytesIO())) == client.NOT_READY != 1
+
+
 def test_pull_waits_for_data_once_the_robot_has_answered(lan_loopback, monkeypatch, capsys):
     """ANSWER_WAIT is a deadline for the answer: a robot that answers in time and sends its first video later is
     not cut off (review of #19)."""

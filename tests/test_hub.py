@@ -18,6 +18,7 @@ import mova_local.hub as hubpkg
 from mova_local.hub import HubConfig, HubConfigError, decode_secret, load, read_secret, start_embedded, stun
 from mova_local.hub import flv as flvmod
 from mova_local.hub.mqtt import find_xp2p, psk_context, psk_selftest
+from mova_local.hub.xnet import client as xclient
 from mova_local.hub.xnet import info as xinfo
 
 pytestmark = pytest.mark.skipif(not hasattr(ssl.SSLContext, "set_psk_server_callback"),
@@ -331,6 +332,24 @@ def test_live_flv_502_when_the_puller_gives_nothing(tmp_path, hub_files, monkeyp
                                     json.dumps({"params": {"_sys_xp2p_info": INFO}}).encode())
             status, _, _, w = await flv_get(h.flv_port, "/live.flv")
             assert status == 502
+            w.close()
+        finally:
+            await h.hub.stop()
+    run(go())
+
+
+def test_live_flv_504_when_the_robots_video_service_is_unreachable(tmp_path, hub_files, monkeypatch):
+    """Live 13/12: after a Wi-Fi reconnect the robot answers at no address until it reports a new one. The puller
+    exits NOT_READY; the hub says so (504), apart from a pull the robot left unanswered (502)."""
+    fake_puller(tmp_path, monkeypatch, f"sys.exit({xclient.NOT_READY})\n")
+
+    async def go():
+        h = await started(make_cfg(tmp_path, hub_files))
+        try:
+            h.hub.broker.on_publish(f"$thing/up/property/{PK}/{DN}",
+                                    json.dumps({"params": {"_sys_xp2p_info": INFO}}).encode())
+            status, _, r, w = await flv_get(h.flv_port, "/live.flv")
+            assert status == 504
             w.close()
         finally:
             await h.hub.stop()

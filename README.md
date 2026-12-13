@@ -128,7 +128,7 @@ The debug endpoint has no password. It answers only through Home Assistant ingre
 
 - One firmware tested (V50 Ultra, 4.3.9). Several robots on one add-on: option `extra_robots`.
 - No firmware updates while the robot is local.
-- No real-time video during Do Not Disturb. After an add-on restart, video takes two to six minutes to come back, and now and then a stream opens with no picture.
+- No real-time video during Do Not Disturb. After an add-on restart, video takes two to six minutes to come back: the robot reconnects its Wi-Fi when the add-on goes away, and its video service registers again a minute or more later. Now and then a stream opens with no picture.
 - Undoing a room type does not last: the robot puts the old type back after the next clean. Restoring a map backup is the real undo.
 
 More in [docs/TESTED.md](docs/TESTED.md#known-limits).

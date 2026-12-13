@@ -353,6 +353,27 @@ def test_a_cold_start_502_is_retried_once_on_the_same_monitor(tls_files, tmp_pat
     run(go())
 
 
+def test_an_unreachable_video_service_is_retried_and_named(tls_files, tmp_path, monkeypatch):
+    """Hub 504 (the robot's video service is reconnecting after its Wi-Fi did, live 13/12): retried like a 502, as
+    the robot may report its new address meanwhile, then named in the answer instead of Do Not Disturb."""
+    monkeypatch.setattr(camera, "RT_ATTEMPTS", 3)
+
+    async def go():
+        async with fake_hub(status=504) as (url, hub):
+            async with app_ctx(tls_files, tmp_path, camera_pin=PIN, rt_url=url) as (app, c, _, _):
+                seen = []
+                bot = asyncio.create_task(robot_side(app, c, seen))
+                status, head, r, w = await open_flv(app)
+                n = int(next(x.split(":")[1] for x in head.split("\r\n") if x.lower().startswith("content-length:")))
+                body = await asyncio.wait_for(r.readexactly(n), 5)
+                assert status == 502 and hub["requests"] == 3
+                assert b"reconnecting" in body and b"Do Not Disturb" not in body
+                assert [v["operation"] for v in monitors(seen)] == ["start", "end"] and app.camera.viewers == 0
+                w.close()
+                bot.cancel()
+    run(go())
+
+
 def test_a_502_on_every_try_gives_502_and_ends_the_monitor(tls_files, tmp_path):
     async def go():
         async with fake_hub(status=502) as (url, hub):

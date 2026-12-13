@@ -129,6 +129,8 @@ class TxBroker:
         finally:
             self._sessions.discard(s)
             s.close()
+            if s.client_id is not None:
+                log.info("SDK client gone")  # with "SDK client connected": when the robot's video service was away
 
     async def _serve(self, s):
         buf, timeout = b"", CONNECT_TIMEOUT
