@@ -142,12 +142,15 @@ async def pull(info, agent_ip, pk, dn, out=None, talk=False):
             get = asyncio.ensure_future(resp.body.get())
             now = time.monotonic()
             wait = STALL - (now - last)
-            if not resp.status.done():
+            waiting = {get, stopper, s.closed}
+            if not resp.status.done():  # ANSWER_WAIT bounds the answer; once it is in, only STALL applies
                 wait = min(wait, ANSWER_WAIT - (now - asked))
-            done, _ = await asyncio.wait({get, stopper, s.closed}, timeout=max(0.0, wait),
-                                         return_when=asyncio.FIRST_COMPLETED)
+                waiting.add(resp.status)
+            done, _ = await asyncio.wait(waiting, timeout=max(0.0, wait), return_when=asyncio.FIRST_COMPLETED)
             if get not in done:
                 get.cancel()
+                if done == {resp.status}:  # answered in time, no data yet: keep waiting
+                    continue
                 reason = "signal" if stopper in done else "peer closed" if s.closed in done else \
                     "stalled" if resp.status.done() else "no answer"
                 break

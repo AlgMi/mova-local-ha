@@ -322,8 +322,8 @@ class Discovery:
         for suffix, name in ent.BUTTONS.items():
             add("button", suffix, {"name": name, "command_topic": f"{base}/button/{suffix}/press",
                                    "payload_press": "press"}, True)
-        for suffix, (name, options) in ent.SELECTS.items():
-            add("select", suffix, {"name": name, "options": list(options), "state_topic": f"{base}/select/{suffix}/state",
+        for suffix, (name, _) in ent.SELECTS.items():
+            add("select", suffix, {"name": name, "options": list(ent.select_options(suffix, self.cfg.device_model)), "state_topic": f"{base}/select/{suffix}/state",
                                    "command_topic": f"{base}/select/{suffix}/set",
                                    "json_attributes_topic": f"{base}/select/{suffix}/attributes"}, True)
         add("switch", "auto_mount_mop", {
@@ -370,7 +370,8 @@ class Discovery:
                 out[f"{base}/binary_sensor/problem/state"] = state.encode()
                 out[f"{base}/binary_sensor/problem/attributes"] = _json(attributes)
         with self._part("vacuum"):
-            state, attributes = ent.vacuum(c, segments["completed_segments"], segments["current_segment"])
+            state, attributes = ent.vacuum(c, segments["completed_segments"], segments["current_segment"],
+                                           self.cfg.device_model)
             saved = self._map[1]
             if state is not None and saved is not None and saved.rooms:  # §2.3: HA keeps the last non-empty list
                 state = {**state, "segments": {k: r["name"] for k, r in mapimg.ha_segments(saved).items()}}
@@ -382,7 +383,7 @@ class Discovery:
                 out[f"{base}/avail/{suffix}"] = b"online" if ent.button_available(c, suffix) else b"offline"
         for suffix in ent.SELECTS:
             with self._part(suffix):
-                key, value = ent.select(c, suffix)
+                key, value = ent.select(c, suffix, self.cfg.device_model)
                 if key is not None:
                     out[f"{base}/select/{suffix}/state"] = key.encode()
                     out[f"{base}/select/{suffix}/attributes"] = _json({"value": value})

@@ -167,15 +167,16 @@ class Commands:
     def select(self, suffix, payload):
         """§5.4: an option of the select -> one property write. Refused when unavailable or not an option."""
         c, option = self.robot.cache, word(payload)
-        if suffix not in ent.SELECTS or option not in ent.SELECTS[suffix][1]:
+        model = getattr(getattr(self.robot, "cfg", None), "device_model", None)
+        if suffix not in ent.SELECTS or option not in ent.select_options(suffix, model):
             log.info("select %s refused: not one of its options", suffix if suffix in ent.SELECTS else "?")
             return
-        if not ent.select_available(c, suffix) or ent.select_write(c, suffix, option) is None:
+        if not ent.select_available(c, suffix) or ent.select_write(c, suffix, option, model) is None:
             log.info("select %s refused: unavailable", suffix)
             return
 
         def build():  # values read at send time, so a waiting write keeps the newest other bytes of 4.23
-            write = ent.select_write(c, suffix, option) if ent.select_available(c, suffix) else None
+            write = ent.select_write(c, suffix, option, model) if ent.select_available(c, suffix) else None
             return None if write is None else set_prop(*write)
         if suffix == "cleaning_mode":  # the other bytes of 4.23 come from a read right before the write
             fresh(build, ((4, 23),))

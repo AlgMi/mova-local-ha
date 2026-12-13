@@ -71,6 +71,7 @@ RT_READ_TIMEOUT = 20.0
 # request. RT_ATTEMPTS bounds pulls that fail at once.
 RT_ATTEMPTS = 30
 RT_TOTAL = 27.0
+RT_LAST_READ = 2.0  # the hub read of a pull started near RT_TOTAL: answer or give-up (~1 s) fits, start stays < 30 s
 # PLAN3 B1: {code, fail, pin_check}; while it holds, no PIN verify is sent. PIN-equivalent (pin_check falls to 10^4
 # guesses for a 4-digit PIN), so it is written 0600 like setup.json (Store.write_atomic).
 PIN_LATCH = "pin_latch.json"
@@ -794,11 +795,16 @@ class Camera:
             started = self._clock()
             attempt, deadline = 0, time.monotonic() + (XP2P_WAIT if self.tx_channel else 0)
             while True:
+                # the read of the last pull counts in RT_TOTAL too (review of #19): never past HA's 30 s
+                read_timeout = min(RT_READ_TIMEOUT, max(RT_LAST_READ, RT_TOTAL - (self._clock() - started)))
                 try:
-                    status, reader, writer = await self._upstream()
+                    status, reader, writer = await self._upstream(read_timeout)
                 except (OSError, TimeoutError, ValueError, IndexError, asyncio.IncompleteReadError,
                         asyncio.LimitOverrunError) as e:
                     await close()
+                    if isinstance(e, TimeoutError) and read_timeout < RT_READ_TIMEOUT:
+                        log.info("real-time video: no video within %.0f s (%d pulls)", RT_TOTAL, attempt + 1)
+                        return 502, {"error": "no video in time"}, {}
                     log.warning("hub not reachable: %s", type(e).__name__)
                     return 502, {"error": "hub not reachable"}, {}
                 if gone is not None and gone.done():

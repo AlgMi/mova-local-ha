@@ -6,6 +6,8 @@ import asyncio
 import json
 import logging
 
+import types
+
 import pytest
 
 from mova_local import commands
@@ -227,6 +229,20 @@ def test_select_writes(tmp_path, suffix, option, call):
         await settle(cmd, 0.15)
         assert robot.calls == [call]
         assert robot.reads[0][-1] == (call[1][0]["siid"], call[1][0]["piid"])  # the written property is read back
+    drive(tmp_path, PLAIN, body)
+
+
+@pytest.mark.parametrize("model, option, call", [
+    ("mova.vacuum.r2582a", "intensive", [prop(4, 50, '{"k":"CleanRoute","v":2}')]),
+    ("mova.vacuum.r2582a", "deep", [prop(4, 50, '{"k":"CleanRoute","v":3}')]),
+    ("dreame.vacuum.r2416", "deep", []),  # #29: four routes only where a user confirmed them
+])
+def test_four_routes_on_the_v50(tmp_path, model, option, call):
+    async def body(robot, cmd):
+        robot.cfg = types.SimpleNamespace(device_model=model)
+        cmd.select("cleaning_route", option.encode())
+        await settle(cmd, 0.15)
+        assert robot.calls == call
     drive(tmp_path, PLAIN, body)
 
 
