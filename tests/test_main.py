@@ -814,3 +814,14 @@ def test_one_robot_has_no_extras(tls_files, tmp_path):
         finally:
             await entry.stop(app)
     run(go())
+
+
+def test_hub_check_on_a_dreame_robot_uses_its_stun_address():
+    stun = SimpleNamespace(robot_addr=None)
+    app = SimpleNamespace(hub=SimpleNamespace(cfg=SimpleNamespace(xp2p_from_stun=True), stun=stun, broker=None))
+    check = entry.HubCheck(app)
+    assert check.xp2p_age is None  # not seen on STUN yet (#20)
+    stun.robot_addr = ("192.0.2.5", 40000)
+    assert check.xp2p_age == 0.0
+    app.hub.cfg.xp2p_from_stun = False
+    assert check.xp2p_age is None  # other robots: the reported xp2p info only

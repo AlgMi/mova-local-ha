@@ -284,7 +284,10 @@ class HubCheck:
 
     @property
     def xp2p_age(self):
-        return self.app.hub.broker.age() if self.app.hub.broker is not None else None
+        hub = self.app.hub
+        if hub.cfg.xp2p_from_stun:  # Dreame: never reported; built from the robot's STUN address (#13, #20)
+            return 0.0 if hub.stun is not None and hub.stun.robot_addr is not None else None
+        return hub.broker.age() if hub.broker is not None else None
 
     async def pull_frame(self):
         return await self.app.camera.pull_frame()
