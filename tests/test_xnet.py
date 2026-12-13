@@ -353,6 +353,23 @@ def test_pull_stops_soon_when_the_robot_never_answers(lan_loopback, monkeypatch,
     assert d.closed.done()  # the robot is told the connection is over
 
 
+def test_pull_waits_for_data_once_the_robot_has_answered(lan_loopback, monkeypatch, capsys):
+    """ANSWER_WAIT is a deadline for the answer: a robot that answers in time and sends its first video later is
+    not cut off (review of #19)."""
+    monkeypatch.setattr(cli, "ANSWER_WAIT", 0.3)
+    flv = b"FLV\x01\x05\0\0\0\x09\0\0\0\0" + bytes(5000)
+
+    async def run(d, agent):
+        out = io.BytesIO()
+        rc = await cli.pull(d.info, agent, PK, DN, out=out)
+        return rc, out.getvalue()
+
+    rc, got = asyncio.run(with_device(run, flv=flv, first_delay=1.0))
+    errs = capsys.readouterr().err
+    assert rc == 0 and got == flv, errs
+    assert "status=200" in errs and "reason=stream end" in errs
+
+
 def test_pull_reports_the_answer_and_first_data(lan_loopback, capsys):
     flv = b"FLV\x01\x05\0\0\0\x09\0\0\0\0" + bytes(5000)
 

@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 import json
+import time
 
 import pytest
 from conftest import http_request
@@ -379,6 +380,27 @@ def test_no_pull_after_rt_total_counting_the_dreame_wait_for_the_hub(tls_files, 
                 bot = asyncio.create_task(robot_side(app, c, seen))
                 status, _, _, w = await open_flv(app)
                 assert status == 502 and hub["requests"] == 2  # the 503, then one pull: 2 s gone already
+                assert [v["operation"] for v in monitors(seen)] == ["start", "end"] and app.camera.viewers == 0
+                w.close()
+                bot.cancel()
+    run(go())
+
+
+def test_the_last_pull_read_ends_with_rt_total(tls_files, tmp_path, monkeypatch):
+    """The hub read of a pull counts in RT_TOTAL (review of #19): a pull the hub leaves unanswered ends the start at
+    RT_TOTAL, not RT_READ_TIMEOUT (20 s) later, past Home Assistant's 30 s."""
+    monkeypatch.setattr(camera, "RT_TOTAL", 1.0)
+    monkeypatch.setattr(camera, "RT_LAST_READ", 0.3)
+
+    async def go():
+        async with fake_hub(hang=True) as (url, hub):
+            async with app_ctx(tls_files, tmp_path, camera_pin=PIN, rt_url=url) as (app, c, _, _):
+                seen = []
+                bot = asyncio.create_task(robot_side(app, c, seen))
+                t0 = time.monotonic()
+                status, _, _, w = await open_flv(app)  # open_flv gives up after 5 s
+                assert status == 502 and time.monotonic() - t0 < 3
+                await until(lambda: len(monitors(seen)) == 2)
                 assert [v["operation"] for v in monitors(seen)] == ["start", "end"] and app.camera.viewers == 0
                 w.close()
                 bot.cancel()
