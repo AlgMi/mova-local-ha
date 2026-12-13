@@ -102,6 +102,7 @@ def test_bad_types(tmp_path, bad):
 @pytest.mark.parametrize("bad", [
     {"bind_host": "0.0.0.0 "}, {"bind_host": "nas.example.test"}, {"bind_host": "::"},
     {"integration_host": "192.0.2.5:19973"}, {"integration_host": "0.0.0.0"},
+    {"dns_check_resolver": "adguard.lan"}, {"dns_check_resolver": "0.0.0.0"},
 ])
 def test_bind_and_integration_host_are_ipv4(tmp_path, bad):
     with pytest.raises(ConfigError, match=f"{next(iter(bad))}: must be empty or an IPv4 address"):

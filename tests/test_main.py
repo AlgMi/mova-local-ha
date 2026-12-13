@@ -532,6 +532,27 @@ def test_preflight_held_ports_come_from_start_up(tls_files, tmp_path):
     run(go(), 60)
 
 
+@pytest.mark.parametrize("option, resolver", [("", None), ("192.0.2.53", "192.0.2.53")])
+def test_preflight_dns_asks_the_configured_resolver(tls_files, tmp_path, monkeypatch, option, resolver):
+    """#17: AdGuard Home or Pi-hole on another host than the router; empty keeps the default gateway."""
+    seen = []
+
+    async def fake_run_all(ctx):
+        seen.append(ctx.resolver)
+        return []
+    monkeypatch.setattr(preflight, "run_all", fake_run_all)
+
+    async def go():
+        app = await entry.start(wcfg(tls_files, broker_port=0, web_port=0, dns_check_resolver=option), tmp_path,
+                                "127.0.0.1")
+        try:
+            await entry.run_preflight(app)
+            assert seen == [resolver]
+        finally:
+            await entry.stop(app)
+    run(go(), 60)
+
+
 def test_ports_list_follows_options():
     ports = entry.port_list(wcfg(broker_port=19974, upload_http_port=19980, web_port=8099), setup_mode=False)
     assert ports == [(8099, "tcp", "127.0.0.1"), (19974, "tcp", ""), (19980, "tcp", ADV)]
