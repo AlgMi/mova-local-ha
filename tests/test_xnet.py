@@ -13,7 +13,7 @@ import time
 import pytest
 
 from mova_local.hub import stun
-from mova_local.hub.xnet import __main__ as cli, info, wire, xntp
+from mova_local.hub.xnet import __main__ as cli, client, info, wire, xntp
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from xnet_device import Device  # noqa: E402
@@ -54,6 +54,17 @@ def test_client_name_and_sig():
 
 
 # --- wire ---
+def test_client_shows_the_agent_from_its_stun_source_address():
+    """A hub behind a port forward: the peer is told the agent's address as STUN reports it, not the one we use."""
+    async def go():
+        s = client.Session(info.peer_name(AGENT, OUTER), ("192.168.50.2", 20002))
+        assert s.shown_agent == ("192.168.50.2", 20002)
+        reply = stun.reply(wire.stun_request(), ("192.0.2.5", 5000), ("192.0.2.5", 20002))
+        s.datagram_received(reply, ("192.168.50.2", 20002))
+        assert s.shown_agent == ("192.0.2.5", 20002) and await s.stun == ("192.0.2.5", 5000)
+    asyncio.run(go())
+
+
 def test_frames_split_across_feeds():
     data = wire.frame(5, wire.HEAD, b"head") + wire.frame(5, wire.BODY, b"x" * 300) + wire.frame(5, wire.END)
     f, got = wire.Frames(), []
