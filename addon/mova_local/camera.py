@@ -71,6 +71,9 @@ RT_READ_TIMEOUT = 20.0
 # request. RT_ATTEMPTS bounds pulls that fail at once.
 RT_ATTEMPTS = 30
 RT_TOTAL = 27.0
+RT_HINTS = {502: " (the robot sends no live video during Do Not Disturb)",  # live 06/12
+            504: " (the robot's video service is reconnecting, as after an add-on restart: try again in a minute"
+                 " or two)"}
 RT_LAST_READ = 2.0  # a pull's hub read ends by RT_TOTAL + RT_LAST_READ: answer or give-up (~1 s) fits, start < 30 s
 # PLAN3 B1: {code, fail, pin_check}; while it holds, no PIN verify is sent. PIN-equivalent (pin_check falls to 10^4
 # guesses for a 4-digit PIN), so it is written 0600 like setup.json (Store.write_atomic).
@@ -796,6 +799,7 @@ class Camera:
                 closed.append(True)
                 await asyncio.shield(self.close_viewer())  # always close, even when the response is cancelled
         try:
+            unreachable = False  # a pull got 504: the robot's video service is reconnecting
             attempt, deadline = 0, time.monotonic() + (XP2P_WAIT if self.tx_channel else 0)
             while True:
                 # the read of the last pull counts in RT_TOTAL too (review of #19): never past HA's 30 s
@@ -808,8 +812,9 @@ class Camera:
                     await close()
                     if isinstance(e, TimeoutError) and read_timeout < RT_READ_TIMEOUT:
                         log.info("real-time video: no video within %.0f s (%d pulls)", RT_TOTAL, attempt + 1)
-                        return 502, {"error": "no video in time"}, {}
-                    log.warning("hub not reachable: %s", type(e).__name__)
+                        # a 504 costs a 15 s handshake, so the pull after it runs out of time: still name the cause
+                        return 502, {"error": "no video in time" + (RT_HINTS[504] if unreachable else "")}, {}
+                    log.warning("hub not reachable: %s", e or type(e).__name__)
                     return 502, {"error": "hub not reachable"}, {}
                 if gone is not None and gone.done():
                     writer.close()
@@ -821,6 +826,7 @@ class Camera:
                     writer.close()
                     await asyncio.sleep(2)
                     continue
+                unreachable = unreachable or status == 504
                 if status not in (502, 504) or attempt == RT_ATTEMPTS - 1 or self._clock() - started >= RT_TOTAL:
                     break
                 attempt += 1
@@ -835,9 +841,7 @@ class Camera:
         if status != 200:
             writer.close()
             await close()
-            hint = {502: " (the robot sends no live video during Do Not Disturb)",  # live 06/12
-                    504: " (the robot's video service is reconnecting, as after an add-on restart: try again in a "
-                         "minute or two)"}.get(status, "")  # live 13/12
+            hint = RT_HINTS.get(504 if unreachable else status, "")
             return 502, {"error": f"hub answered {status}{hint}"}, {}
 
         async def read():

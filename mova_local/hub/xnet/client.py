@@ -65,7 +65,7 @@ class Session(asyncio.DatagramProtocol):
             await asyncio.wait_for(s._handshake(), timeout)
         except (TimeoutError, OSError) as e:
             s.transport.close()
-            raise XnetError(f"handshake failed: {e or 'timeout'}") from None
+            raise XnetError(f"handshake failed: {str(e) or 'timeout'}") from None
         s.rx = Receiver(s._send, s._deliver, loop.time)
         s.tx = Sender(s._send, loop.time)
         s._ticker = loop.create_task(s._tick())

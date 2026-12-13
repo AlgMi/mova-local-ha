@@ -130,7 +130,9 @@ class TxBroker:
             self._sessions.discard(s)
             s.close()
             if s.client_id is not None:
-                log.info("SDK client gone")  # with "SDK client connected": when the robot's video service was away
+                # with "SDK client connected": when the robot's video service was away; a half-open session after a
+                # Wi-Fi drop may end after the new one connected, hence the count
+                log.info("SDK client gone (%d still connected)", sum(x.client_id is not None for x in self._sessions))
 
     async def _serve(self, s):
         buf, timeout = b"", CONNECT_TIMEOUT

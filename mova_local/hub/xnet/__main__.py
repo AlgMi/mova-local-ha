@@ -56,12 +56,16 @@ def stop_on_signals():
 
 
 async def open_session(info, agent, pk, dn):
+    """The session, None when the robot did not answer (handshake), False on bad arguments (info, ids, port)."""
     ip, _, port = agent.partition(":")  # "ip" or "ip:port" (tests and harness use another port)
     try:
         return await client.connect(info, ip, pk, dn, int(port or client.AGENT_PORT))
-    except (client.XnetError, ValueError, OverflowError) as e:
+    except client.XnetError as e:
         err(f"not ready ({e})")
         return None
+    except (ValueError, OverflowError) as e:  # a config error: not "try again in a minute"
+        err(f"not ready ({e})")
+        return False
 
 
 async def pipe_writer():
@@ -126,8 +130,8 @@ async def talk_jobs(s, loop):
 async def pull(info, agent_ip, pk, dn, out=None, talk=False):
     stop = stop_on_signals()
     s = await open_session(info, agent_ip, pk, dn)
-    if s is None:
-        return client.NOT_READY
+    if not s:
+        return client.NOT_READY if s is None else 1
     err("[event] ready")
     pipe = await pipe_writer() if out is None else None
     out = out if out is not None else sys.stdout.buffer
@@ -262,7 +266,7 @@ async def talk(info, agent_ip, source, pk, dn):
             return 2
     stop = stop_on_signals()
     s = await open_session(info, agent_ip, pk, dn)
-    if s is None:
+    if not s:
         return 1
     count = {"sent": 0, "fails": 0}
     try:

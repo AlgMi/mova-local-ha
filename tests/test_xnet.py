@@ -361,6 +361,14 @@ def test_pull_exits_not_ready_when_no_session_opens(monkeypatch):
     assert asyncio.run(cli.pull("x", "127.0.0.1", PK, DN, out=io.BytesIO())) == client.NOT_READY != 1
 
 
+def test_pull_exits_1_on_bad_arguments(monkeypatch):
+    """A wrong product id or device name is a config error, not a video service that is reconnecting."""
+    async def bad(*_):
+        raise ValueError("bad info")
+    monkeypatch.setattr(cli.client, "connect", bad)
+    assert asyncio.run(cli.pull("x", "127.0.0.1", PK, DN, out=io.BytesIO())) == 1
+
+
 def test_pull_waits_for_data_once_the_robot_has_answered(lan_loopback, monkeypatch, capsys):
     """ANSWER_WAIT is a deadline for the answer: a robot that answers in time and sends its first video later is
     not cut off (review of #19)."""

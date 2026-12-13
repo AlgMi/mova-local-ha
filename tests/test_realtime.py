@@ -374,6 +374,29 @@ def test_an_unreachable_video_service_is_retried_and_named(tls_files, tmp_path, 
     run(go())
 
 
+def test_an_unreachable_video_service_is_named_at_real_timing(tls_files, tmp_path, monkeypatch):
+    """At 1/10 of the real timing (15 s handshake before each 504, RT_TOTAL 27 s), the pull after the first 504
+    runs out of time; the answer still names the cause (Fable review of 0.3.17)."""
+    monkeypatch.setattr(camera, "RT_TOTAL", 2.7)
+    monkeypatch.setattr(camera, "RT_LAST_READ", 0.2)
+    monkeypatch.setattr(camera, "RT_READ_TIMEOUT", 2.0)
+
+    async def go():
+        async with fake_hub(status=504, delay=1.55) as (url, hub):
+            async with app_ctx(tls_files, tmp_path, camera_pin=PIN, rt_url=url) as (app, c, _, _):
+                seen = []
+                bot = asyncio.create_task(robot_side(app, c, seen))
+                status, head, r, w = await open_flv(app)
+                n = int(next(x.split(":")[1] for x in head.split("\r\n") if x.lower().startswith("content-length:")))
+                body = await asyncio.wait_for(r.readexactly(n), 5)
+                assert status == 502 and b"reconnecting" in body, body
+                await until(lambda: len(monitors(seen)) == 2)
+                assert app.camera.viewers == 0
+                w.close()
+                bot.cancel()
+    run(go())
+
+
 def test_a_502_on_every_try_gives_502_and_ends_the_monitor(tls_files, tmp_path):
     async def go():
         async with fake_hub(status=502) as (url, hub):
