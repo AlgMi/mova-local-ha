@@ -28,6 +28,7 @@ STALL = 15.0  # inferred: give up after 15 s without data
 # An L40s Pro Ultra (fw 4.3.9_3909) answered in 66 to 93 ms, and its unanswered pulls stayed silent for 2 s [observed
 # by a tester, PR #19].
 ANSWER_WAIT = 1.0
+FIRST_DATA_WAIT = 3.0  # after the answer: the V50 sends its first bytes within 0.1 s; a later start is not cut at 1 s
 STATUS_TIMEOUT = 10.0  # inferred
 TAIL = 1.5  # let the tail play before closing
 JOB_MAX = 4 * 1024 * 1024  # a talk job on stdin; the hub's /talk takes no more
@@ -146,6 +147,8 @@ async def pull(info, agent_ip, pk, dn, out=None, talk=False):
             if not resp.status.done():  # ANSWER_WAIT bounds the answer; once it is in, only STALL applies
                 wait = min(wait, ANSWER_WAIT - (now - asked))
                 waiting.add(resp.status)
+            elif first is None:  # answered, no data yet: not STALL, the caller's retries need the time
+                wait = min(wait, ANSWER_WAIT + FIRST_DATA_WAIT - (now - asked))
             done, _ = await asyncio.wait(waiting, timeout=max(0.0, wait), return_when=asyncio.FIRST_COMPLETED)
             if get not in done:
                 get.cancel()

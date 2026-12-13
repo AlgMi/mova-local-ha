@@ -71,7 +71,7 @@ RT_READ_TIMEOUT = 20.0
 # request. RT_ATTEMPTS bounds pulls that fail at once.
 RT_ATTEMPTS = 30
 RT_TOTAL = 27.0
-RT_LAST_READ = 2.0  # the hub read of a pull started near RT_TOTAL: answer or give-up (~1 s) fits, start stays < 30 s
+RT_LAST_READ = 2.0  # a pull's hub read ends by RT_TOTAL + RT_LAST_READ: answer or give-up (~1 s) fits, start < 30 s
 # PLAN3 B1: {code, fail, pin_check}; while it holds, no PIN verify is sent. PIN-equivalent (pin_check falls to 10^4
 # guesses for a 4-digit PIN), so it is written 0600 like setup.json (Store.write_atomic).
 PIN_LATCH = "pin_latch.json"
@@ -777,6 +777,7 @@ class Camera:
         under way, so that a client that gave up does not keep the robot's video for the rest of the start."""
         if not (self.rt_url and self.pin):
             return 404, {"error": "real-time video not configured"}, {}
+        started = self._clock()  # Home Assistant's 30 s include the PIN unlock and monitor start
         try:
             await self.open_viewer()
         except Busy as e:
@@ -792,11 +793,11 @@ class Camera:
                 closed.append(True)
                 await asyncio.shield(self.close_viewer())  # always close, even when the response is cancelled
         try:
-            started = self._clock()
             attempt, deadline = 0, time.monotonic() + (XP2P_WAIT if self.tx_channel else 0)
             while True:
                 # the read of the last pull counts in RT_TOTAL too (review of #19): never past HA's 30 s
-                read_timeout = min(RT_READ_TIMEOUT, max(RT_LAST_READ, RT_TOTAL - (self._clock() - started)))
+                left = RT_TOTAL + RT_LAST_READ - (self._clock() - started)
+                read_timeout = min(RT_READ_TIMEOUT, max(RT_LAST_READ, left))
                 try:
                     status, reader, writer = await self._upstream(read_timeout)
                 except (OSError, TimeoutError, ValueError, IndexError, asyncio.IncompleteReadError,

@@ -128,7 +128,7 @@ Option names are proposals. Defaults are the values that work for this robot.
 |---|---|---|---|
 | `device_id` | str? | `""` (set it) | Robot DID. Used for topics, the device record, entity ids (R7). If empty, learn it from the first `device_<DID>` CONNECT and persist it to `/data`. |
 | `device_uid` | str? | `""` | uid presented to the integration (`masterUid`, status topic). Keep empty. |
-| `device_model` | str | `mova.vacuum.r2582a` | model in topics and the device record |
+| `device_model` | str | `mova.vacuum.r2582a` | model in topics and the device record. Also picks per-model entities: on `mova.vacuum.r2582a` the Route select offers `intensive` and `deep` (#29), so set your robot's own model |
 | `region` | str | `eu` | region in topics, login reply, API host name |
 | `vendor` | list(mova\|dreame) | `mova` | cloud the robot was paired with (PROTOCOL.md §1): API domain, robot broker shard, discovery manufacturer. Dreame also needs `broker_port` 19973 |
 | `device_name` | str | `MOVA V50 Ultra` | name in the device record and discovery |

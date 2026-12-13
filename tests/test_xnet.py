@@ -370,6 +370,22 @@ def test_pull_waits_for_data_once_the_robot_has_answered(lan_loopback, monkeypat
     assert "status=200" in errs and "reason=stream end" in errs
 
 
+def test_pull_stops_soon_when_the_robot_answers_and_sends_nothing(lan_loopback, monkeypatch, capsys):
+    """An answer without data ends after FIRST_DATA_WAIT, not STALL (15 s), so the camera can still retry."""
+    monkeypatch.setattr(cli, "ANSWER_WAIT", 0.3)
+    monkeypatch.setattr(cli, "FIRST_DATA_WAIT", 0.5)
+
+    async def run(d, agent):
+        out, t0 = io.BytesIO(), time.monotonic()
+        rc = await cli.pull(d.info, agent, PK, DN, out=out)
+        return rc, out.getvalue(), time.monotonic() - t0
+
+    rc, got, took = asyncio.run(with_device(run, flv=b"FLV" + bytes(100), first_delay=30))
+    errs = capsys.readouterr().err
+    assert rc == 0 and got == b"" and took < 3, (took, errs)
+    assert "reason=stalled" in errs and "status=200" in errs
+
+
 def test_pull_reports_the_answer_and_first_data(lan_loopback, capsys):
     flv = b"FLV\x01\x05\0\0\0\x09\0\0\0\0" + bytes(5000)
 
