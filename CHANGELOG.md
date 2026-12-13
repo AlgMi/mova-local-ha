@@ -2,6 +2,22 @@
 
 Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history.
 
+## 0.3.17
+
+Real-time video now works on Dreame robots that never report a video address, such as the X50 Ultra: the add-on takes the address from the robot's own STUN traffic. Thanks to @AlgMi ([PR #13](https://github.com/JustAnotherPU/mova-local-ha/pull/13)). The setup check uses the same address, so its video step no longer fails on these robots ([#20](https://github.com/JustAnotherPU/mova-local-ha/issues/20)).
+
+Live video starts as soon as the robot answers. The robot never answers a request sent before its video service is up, so about 3 starts in 10 used to show no picture on a MOVA V50. The add-on now asks again until the robot streams, and frees the robot's video connection when the viewer leaves. On the V50, 10 of 10 starts streamed, the first frame after 0.5 to 6.4 s. Thanks to @singed421 ([PR #19](https://github.com/JustAnotherPU/mova-local-ha/pull/19)). Two follow-ups from its review: a robot that answers in time but sends its first frame up to 3 s later is no longer cut off, and a start never runs past Home Assistant's 30 s.
+
+The hub can run behind a port forward: STUN and the gateway bind `bind_host`, and the new option `hub_gateway_port` sets where the gateway listens. Thanks to @TheEvilCoder42 ([PR #18](https://github.com/JustAnotherPU/mova-local-ha/pull/18)).
+
+Robots without a cleaning route get a Mopping Type select ([PR #25](https://github.com/JustAnotherPU/mova-local-ha/pull/25)), and `vacuum.clean_area` now lists the saved map's rooms ([PR #26](https://github.com/JustAnotherPU/mova-local-ha/pull/26)). Thanks to @michalg- for both.
+
+On the V50 Ultra the Route select offers `intensive` and `deep` as well as `quick` and `standard`, in every cleaning mode, as the vendor app does. Other models keep the two routes until someone confirms the same there ([#29](https://github.com/JustAnotherPU/mova-local-ha/issues/29)).
+
+New option `dns_check_resolver`: the DNS server the setup check asks. Set it when AdGuard Home or Pi-hole runs on another host than the router. Empty keeps the default gateway ([#17](https://github.com/JustAnotherPU/mova-local-ha/issues/17)).
+
+The photo export says which robot value it is waiting for, in `/api/state` (`photo_export.waiting_for`) and once in the log ([#21](https://github.com/JustAnotherPU/mova-local-ha/issues/21)).
+
 ## 0.3.16
 
 A camera that was never activated in the vendor app can get a first PIN on the setup page without editing `setup.json`. Reading the PIN state now records that the robot has no PIN when it answers `no_pin` and the add-on has no PIN of its own. As two users found, the robot takes a first PIN only after the button step: switch the button reset on, press Dock 3 times, wait for the voice prompt, then set the PIN. Once the robot takes the PIN, the add-on switches the button reset off again. Reported in [#15](https://github.com/JustAnotherPU/mova-local-ha/issues/15) and [#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2).
