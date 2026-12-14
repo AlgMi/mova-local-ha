@@ -147,7 +147,7 @@ Option names are proposals. Defaults are the values that work for this robot.
 | `web_port` | port | `8099` | UI, camera streams, diagnostics (ingress). Binds 127.0.0.1 and the Supervisor network address only (PHASE2 §C3) |
 | `integration_api` | bool | `false` | the Tasshack integration's HTTPS API on `api_port` and its broker clients. Off: 13267 does not listen and the broker refuses every client id but the robot's |
 | `dns` | list(off\|on) | `off` | built-in DNS on `advertise_host`:53/udp for the robot's cloud names (PHASE2 §D3). Not a house resolver |
-| `dns_check_resolver` | str? | `""` | IPv4 address of the DNS server the pre-flight DNS checks ask, for example AdGuard Home or Pi-hole on another host than the router (#17). Empty = the default gateway |
+| `dns_check_resolver` | str? | `""` | IPv4 address of the DNS server the pre-flight DNS checks ask, for example AdGuard Home or Pi-hole on another host than the router (#17). Loopback, broadcast, multicast and link-local addresses are refused: the robot cannot ask them. Empty = the default gateway |
 
 ### TLS
 | Option | Type | Default | Purpose |

@@ -72,6 +72,9 @@ RT_READ_TIMEOUT = 20.0
 RT_ATTEMPTS = 30
 RT_TOTAL = 27.0
 RT_HINTS = {502: " (the robot sends no live video during Do Not Disturb)",  # live 06/12
+            # live 14/12 (V50): after an add-on restart the robot's video service registers 3 to 6 minutes later
+            503: " (the robot's video service has not registered with the add-on yet: this takes a few minutes after"
+                 " an add-on restart)",
             504: " (the robot's video service is reconnecting, as after an add-on restart: try again in a minute"
                  " or two)"}
 RT_LAST_READ = 2.0  # a pull's hub read ends by RT_TOTAL + RT_LAST_READ: answer or give-up (~1 s) fits, start < 30 s

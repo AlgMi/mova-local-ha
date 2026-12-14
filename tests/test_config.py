@@ -99,6 +99,13 @@ def test_bad_types(tmp_path, bad):
         load(write(tmp_path, {**REQUIRED, **bad}))
 
 
+@pytest.mark.parametrize("bad", ["127.0.0.1", "255.255.255.255", "224.0.0.251", "169.254.1.1"])
+def test_dns_check_resolver_is_a_server_the_robot_can_ask(tmp_path, bad):
+    with pytest.raises(ConfigError, match="dns_check_resolver: must be the address of a DNS server on the LAN"):
+        load(write(tmp_path, {**REQUIRED, "dns_check_resolver": bad}))
+    assert load(write(tmp_path, {**REQUIRED, "dns_check_resolver": "192.168.1.255"})).dns_check_resolver
+
+
 @pytest.mark.parametrize("bad", [
     {"bind_host": "0.0.0.0 "}, {"bind_host": "nas.example.test"}, {"bind_host": "::"},
     {"integration_host": "192.0.2.5:19973"}, {"integration_host": "0.0.0.0"},

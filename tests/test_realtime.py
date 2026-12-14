@@ -187,8 +187,10 @@ def test_hub_error_gives_502_and_ends_the_monitor(tls_files, tmp_path):
             async with app_ctx(tls_files, tmp_path, camera_pin=PIN, rt_url=url) as (app, c, _, _):
                 seen = []
                 bot = asyncio.create_task(robot_side(app, c, seen))
-                status, _, _, w = await open_flv(app)
+                status, head, r, w = await open_flv(app)
                 assert status == 502 and hub["requests"] == 1
+                n = int(next(x.split(":")[1] for x in head.split("\r\n") if x.lower().startswith("content-length:")))
+                assert b"has not registered" in await asyncio.wait_for(r.readexactly(n), 5)  # live 14/12
                 assert [v["operation"] for v in monitors(seen)] == ["start", "end"] and app.camera.viewers == 0
                 w.close()
                 bot.cancel()
