@@ -14,7 +14,7 @@ All camera control goes over the robot MQTT link as `action` calls on siid 10001
 
 Dead ends, do not retry:
 - The robot's own HTTP-FLV port (TCP 34567) segfaults on a plain LAN request, even when the SDK is online [unverified].
-- Alibaba Link Visual (licence `ali`) needs the vendor cloud [unverified].
+- Alibaba Link Visual (licence `ali`) needs the vendor cloud [unverified]. A hybrid where the video stays on the LAN but the robot keeps its Alibaba connection is described in §5.9; it is not part of the add-on.
 
 ## 2. Prerequisites
 - One-time camera activation in the vendor app while on the real cloud (sets the PIN). Afterwards 10001.11 reads `{"vendor":"ali","initStatus":1}`, and that survives the move to the local cloud [unverified].
@@ -198,6 +198,13 @@ Some robots will not start video until their SDK reaches the Tencent gateway (`a
 - A robot that needs the gateway before its first MQTT connection: let it reach the Tencent gateway once, so it connects to the hub and takes the setting, then block it again [inferred].
 - Port 80 must be free on the host. If it is busy, the hub runs without the gateway, does not send the `on` setting (so the robot is never pointed at a closed port), and its status line says so. A reset still goes out over MQTT.
 - The plain-HTTP mode is weaker than the HTTPS it replaces: requests are signed, but the SDK does not authenticate replies and the IV is fixed. Someone on your LAN who can see the traffic could replay an old time reply to the robot. The hub refuses replayed `/v1/p2p/report` requests.
+
+### 5.9 Robots that keep the `ali` licence: the LinkVisual hybrid (not in the add-on)
+Some firmwares accept `vendor_lic` and keep `ali` (§5.2), so the Tencent path above cannot start on them. @PTDXL got real-time video on a Dreame r2338a (EU, fw 4.3.9_1574) through Alibaba's LinkVisual instead, in a fork: [PTDXL/mova-local-ha, branch `linkvisual-monitor`](https://github.com/PTDXL/mova-local-ha/tree/linkvisual-monitor) [reported, not tested here].
+- A separate client logs in to the vendor account and sets up each session through Alibaba's servers. The fork's add-on side only sends the PIN, the monitor start and stop, and the keep-alive.
+- The video itself then goes from the robot to Home Assistant over LAN UDP (about 80 kB/s, nothing through the cloud relay).
+- The robot needs a standing connection to its Alibaba IoT endpoint (TCP 443) while this is used, so it is not local-only. That is why it stays out of the add-on.
+- Firewall detail from the same report: the robot also tries a relay on TCP 8000. When that connection is dropped silently, the robot stops the LAN video after about 4 s; when it is refused with a TCP RST, the video keeps running.
 
 ## 6. Photos (optional feature) [unverified]
 1. Vendor init (aiid 7 piid 11 `{"session"}`), then PIN unlock.
