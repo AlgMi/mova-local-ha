@@ -165,7 +165,7 @@ The project is developed and tested on a MOVA V50 Ultra (`mova.vacuum.r2582a`, f
 | Dreame | `dreame.vacuum.r2338a` | [#10](https://github.com/JustAnotherPU/mova-local-ha/issues/10) |
 | Dreame X40 Ultra | `dreame.vacuum.r2449a` | a user's write-up |
 
-Dreame robots need `vendor: dreame` and `broker_port: 19973` ([docs/DOCKER.md](docs/DOCKER.md#dreame-robots)). Video works differently from model to model: near-live video works on the EU X50, not yet on the US X50 (#2). If you try another model, please open an issue with the result, good or bad.
+Dreame robots need `vendor: dreame` and `broker_port: 19973` ([docs/DOCKER.md](docs/DOCKER.md#dreame-robots)). Video works differently from model to model: near-live video works on the EU X50, not yet on the US X50 (#2). Real-time video needs the robot to take a new video licence, and the P10 Pro Ultra (#23) and the US X50 keep their old one: the setup page says so after the switch. If you try another model, please open an issue with the result, good or bad.
 </details>
 
 <details>
