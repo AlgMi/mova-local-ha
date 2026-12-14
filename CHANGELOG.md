@@ -2,6 +2,12 @@
 
 Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history.
 
+## 0.3.18
+
+In the first minutes after an add-on restart, live video now says why it does not start: the robot's video service has not registered with the add-on yet. 0.3.17 already named the case where the robot's video service drops while the add-on runs.
+
+`dns_check_resolver` refuses loopback, broadcast, multicast and link-local addresses, which the robot cannot ask.
+
 ## 0.3.17
 
 Real-time video now works on Dreame robots that never report a video address, such as the X50 Ultra: the add-on takes the address from the robot's own STUN traffic. Thanks to @AlgMi ([PR #13](https://github.com/JustAnotherPU/mova-local-ha/pull/13)). The setup check uses the same address, so its video step no longer fails on these robots ([#20](https://github.com/JustAnotherPU/mova-local-ha/issues/20)).
