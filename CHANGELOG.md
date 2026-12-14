@@ -2,6 +2,10 @@
 
 Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history.
 
+## 0.3.19
+
+All viewers of the real-time video now share one connection to the robot. Home Assistant often opens the stream twice, and each request used to start its own. A viewer who arrives late usually gets a picture within a second, and a slow viewer is dropped without holding up the others. On a MOVA V50, 5 of 5 pairs of viewers and a group of three shared one stream. Thanks to @TheEvilCoder42, with the fan-out by @dominikprucha ([PR #27](https://github.com/JustAnotherPU/mova-local-ha/pull/27)).
+
 ## 0.3.18
 
 In the first minutes after an add-on restart, live video now says why it does not start: the robot's video service has not registered with the add-on yet. 0.3.17 already named the case where the robot's video service drops while the add-on runs.
