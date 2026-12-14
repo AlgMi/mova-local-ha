@@ -2,6 +2,10 @@
 
 Earlier versions, from 0.1.6 (public on 5 December 2026), are in the git history.
 
+## 0.3.20
+
+After a licence switch or rollback, the setup page now reads back the licence the robot runs and says when the robot kept its old one. Some models accept the switch without an error and stay on `ali`, so their real-time video cannot start: the P10 Pro Ultra ([#23](https://github.com/JustAnotherPU/mova-local-ha/issues/23)) and the US X50 ([#2](https://github.com/JustAnotherPU/mova-local-ha/issues/2)). The page used to show the new licence as active anyway.
+
 ## 0.3.19
 
 All viewers of the real-time video now share one connection to the robot. Home Assistant often opens the stream twice, and each request used to start its own. A viewer who arrives late usually gets a picture within a second, and a slow viewer is dropped without holding up the others. On a MOVA V50, 5 of 5 pairs of viewers and a group of three shared one stream. Thanks to @TheEvilCoder42, with the fan-out by @dominikprucha ([PR #27](https://github.com/JustAnotherPU/mova-local-ha/pull/27)).
