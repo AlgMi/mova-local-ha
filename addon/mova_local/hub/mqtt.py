@@ -162,6 +162,7 @@ class TxBroker:
                 if pkt.packet_id in s.qos2_in:
                     return True
                 s.qos2_in.add(pkt.packet_id)
+            log.debug("SDK published on %s", self._shown(pkt.topic))  # topic only: payloads carry the xp2p info
             if pkt.topic == f"$sys/operation/{self.pk}/{self.dn}":
                 self._arm(s)
             try:
@@ -176,6 +177,7 @@ class TxBroker:
             for f, q in pkt.topics:
                 s.subs[f] = q
             w.write(m.build_suback(pkt.packet_id, [q for _, q in pkt.topics]))
+            log.debug("SDK subscribed to %s", ", ".join(self._shown(f) for f, _ in pkt.topics))
             if f"$video/down/service/{self.pk}/{self.dn}" in s.subs:
                 self._arm(s)
         elif isinstance(pkt, m.Unsubscribe):
@@ -190,6 +192,10 @@ class TxBroker:
             raise m.ProtocolError("packet type not accepted from a client")
         return True
 
+    def _shown(self, topic):
+        """A topic for the log: the robot's ids are replaced, as the log is pasted into public issues."""
+        return topic.replace(self.dn, "<DN>").replace(self.pk, "<PK>")
+
     def _arm(self, s):
         if self.gateway is not None and not getattr(s, "gateway_sent", False):
             s.gateway_sent = True
@@ -200,7 +206,11 @@ class TxBroker:
         down = f"$video/down/service/{self.pk}/{self.dn}"
         qos = s.granted(down)
         if qos is None or s.writer.is_closing() or s not in self._sessions:
+            # #30 (V50 fw 4.3.9_3463): no configureP2P and no clue why; say which condition stopped it
+            log.info("gateway: configureP2P not sent (%s)", "the SDK is not subscribed to its video topic"
+                     if qos is None else "the SDK connection closed")
             return
+        log.info("gateway: configureP2P sent")
         s.publish(down, json.dumps({"method": "configureP2P", "clientToken": "mova-local", "params": self.gateway},
                                    separators=(",", ":")).encode(), qos)
 

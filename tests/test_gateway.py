@@ -5,6 +5,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import shutil
 import socket
@@ -223,6 +224,31 @@ def test_configure_p2p_without_a_time_request(tmp_path, hub_files):
         finally:
             await hub.stop()
     run(go())
+
+
+def test_the_log_says_why_no_configure_p2p_went_out(tmp_path, hub_files, caplog):
+    """#30 (V50 fw 4.3.9_3463): no configureP2P and no log line saying why. The log now names the SDK's topics,
+    with the robot's ids masked (logs go into public issues), and the condition that stopped configureP2P."""
+    caplog.set_level(logging.DEBUG, logger="mova_local.hub.mqtt")
+
+    async def go():
+        hub = await started(make_cfg(tmp_path, hub_files, gateway="on", gateway_port=0))
+        try:
+            r, w = await asyncio.open_connection("127.0.0.1", hub.mqtt.sockets[0].getsockname()[1], ssl=psk_client())
+            w.write(m.build_connect(PK + DN, PK + DN, None, 60))
+            w.write(m.build_subscribe(1, [(f"$sys/operation/result/{PK}/{DN}", 0)]))  # no video topic
+            assert [type(p) for p in await packets(r, 2)] == [m.Connack, m.Suback]
+            assert len(await time_request(r, w)) == 1
+            await asyncio.sleep(hubmqtt.CONFIGURE_DELAY + 0.2)
+            w.close()
+        finally:
+            await hub.stop()
+    run(go())
+    text = caplog.text
+    assert "SDK subscribed to $sys/operation/result/<PK>/<DN>" in text
+    assert "SDK published on $sys/operation/<PK>/<DN>" in text
+    assert "configureP2P not sent (the SDK is not subscribed to its video topic)" in text
+    assert PK not in text and DN not in text
 
 
 def test_off_still_undoes_a_setting_the_robot_holds(tmp_path, hub_files):

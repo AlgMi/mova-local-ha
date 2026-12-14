@@ -18,6 +18,8 @@ On the V50 Ultra the Route select offers `intensive` and `deep` as well as `quic
 
 New option `dns_check_resolver`: the DNS server the setup check asks. Set it when AdGuard Home or Pi-hole runs on another host than the router. Empty keeps the default gateway ([#17](https://github.com/JustAnotherPU/mova-local-ha/issues/17)).
 
+With `hub_gateway: on`, the log now says whether the hub sent the robot its gateway setting and, if not, why. At `log_level: debug` it also lists the topics the robot's video SDK subscribes and publishes to, with the robot's ids masked ([#30](https://github.com/JustAnotherPU/mova-local-ha/issues/30)).
+
 The photo export says which robot value it is waiting for, in `/api/state` (`photo_export.waiting_for`) and once in the log ([#21](https://github.com/JustAnotherPU/mova-local-ha/issues/21)).
 
 ## 0.3.16
