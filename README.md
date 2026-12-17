@@ -50,7 +50,7 @@ Developed and tested on a MOVA V50 Ultra, firmware 4.3.9. Users run it on other 
 </tr>
 </table>
 
-The clips show my own dashboard card in a browser demo with simulated states and a made-up apartment. The card is not in this repository yet. Everything it does goes through the entities this add-on publishes.
+The clips show my own dashboard card in a browser demo with simulated states and a made-up apartment. The card is in [card/](card/README.md). Everything it does goes through the entities this add-on publishes.
 
 ## How it works
 
@@ -171,7 +171,7 @@ Dreame robots need `vendor: dreame` and `broker_port: 19973` ([docs/DOCKER.md](d
 <details>
 <summary><b>Where is the dashboard card from the screenshots?</b></summary>
 
-It isn't public yet. It still needs a simple way to export your own floor plan. The add-on works with any Home Assistant card in the meantime.
+In [card/](card/README.md), with install steps and a script that exports your own floor plan from the add-on. It works with any robot the add-on runs, MOVA or Dreame; the station picture is the MOVA V50's. The add-on also works with any other Home Assistant card.
 </details>
 
 <details>
