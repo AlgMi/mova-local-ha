@@ -20,6 +20,10 @@ log = logging.getLogger(__name__)
 CALL_TIMEOUT = 8.0  # PROTOCOL §4.3: the reference's own calls
 BLOCK = 12  # PROTOCOL §4.4: get_properties in blocks of at most 12
 POLL_DELAY = 4.0  # PROTOCOL §4.4: first core read about 4 s after connect
+POLL_RETRY = 15.0  # a read that failed is tried again soon, not only at the next safety tick or dev_start:
+# right after a reconnect the robot sends dev_start at once but answers get_properties only a little later
+# (observed fw 4.3.9: the first read after the daily reconnect times out), so one failed read must not leave
+# the cache stale and `polled` False until SAFETY_IDLE
 RECENT_EVENTS = 256  # inferred: identical events within the last 256 are resends (a clean record has a unique start time)
 EVENT_MAX = 64 * 1024  # inferred: cap on one stored event (about 1 KB per clean, HA-INTEGRATION §6)
 
@@ -245,12 +249,15 @@ class Robot:
 
     async def _poll(self, delay, wake):
         """The one poll loop (ENTITIES §4.1): a full read after connect and after each dev_start, else the safety
-        poll (CORE + ENTITY). One read in flight at a time; a failed read is logged and waits for the next tick."""
+        poll (CORE + ENTITY). One read in flight at a time; a failed read is logged and tried again after
+        POLL_RETRY, doubling up to the safety tick (SAFETY_IDLE without one) while it keeps failing."""
         await _woken(wake, delay)
         full = True
         entity = getattr(self.cfg, "discovery_set", None) == "all"  # the ENTITY block and timed polls serve `all` only
+        retry = POLL_RETRY
         while True:
             wake.clear()
+            failed = False
             try:
                 items = await self.get_properties(CORE)
                 if full:
@@ -262,8 +269,15 @@ class Robot:
                 full = False
             except (RobotOffline, RobotError, TimeoutError, Denied) as e:
                 log.warning("property poll failed: %s", type(e).__name__)  # a failed full read stays full
+                failed = True
             busy = entities.task_open(self.cache) or not entities.on_dock(self.cache)
-            full = await _woken(wake, (SAFETY_BUSY if busy else SAFETY_IDLE) if entity else None) or full
+            tick = (SAFETY_BUSY if busy else SAFETY_IDLE) if entity else None
+            if failed:  # soon, then doubling up to the tick: a failure that stays must not loop every POLL_RETRY
+                cap = tick or SAFETY_IDLE
+                wait, retry = min(retry, cap), min(retry * 2, cap)
+            else:
+                wait, retry = tick, POLL_RETRY
+            full = await _woken(wake, wait) or full
 
     def _on_publish(self, topic, payload):
         parts = topic.split("/")
