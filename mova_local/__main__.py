@@ -79,17 +79,23 @@ def binds(cfg, host):
 def dns_names(cfg):
     names = [f"{cfg.robot_shard}.mt.{cfg.region}.{cfg.api_domain}"]
     if cfg.integration_api:
-        names.append(f"{cfg.region}.{cfg.api_domain}")
+        names += integration_names(cfg)
     if cfg.hub and cfg.tx_product_key:
         names += [f"{cfg.tx_product_key.lower()}.ap-bangkok.iothub.tencentdevices.com", *STUN_NAMES, GATEWAY_NAME]
     return names
 
 
+def integration_names(cfg):
+    """The API name, and the name Tasshack v2.0.4+ connects its MQTT client to (it keeps only the port of bindDomain)."""
+    return [f"{cfg.region}.{cfg.api_domain}", f"app.mt.{cfg.region}.{cfg.api_domain}"]
+
+
 def dns_overrides(cfg):
-    """The API name answers `integration_host`: that option exists because Home Assistant cannot reach advertise_host."""
+    """The integration's names answer `integration_host`: that option exists because Home Assistant cannot reach
+    advertise_host."""
     if not (cfg.integration_api and cfg.integration_host):
         return {}
-    return {f"{cfg.region}.{cfg.api_domain}": cfg.integration_host}
+    return {name: cfg.integration_host for name in integration_names(cfg)}
 
 
 def hub_bind_ip(cfg):

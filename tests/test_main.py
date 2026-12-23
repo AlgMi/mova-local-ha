@@ -133,16 +133,22 @@ def test_dns_names():
 
 def test_dns_names_dreame():
     assert entry.dns_names(wcfg(vendor="dreame")) == ["10000.mt.eu.iot.dreame.tech"]
-    assert "eu.iot.dreame.tech" in entry.dns_names(wcfg(vendor="dreame", integration_api=True))
+    names = entry.dns_names(wcfg(vendor="dreame", integration_api=True))
+    assert "eu.iot.dreame.tech" in names and "app.mt.eu.iot.dreame.tech" in names
 
 
-def test_dns_overrides_give_the_api_name_integration_host():
+def test_dns_names_carry_the_integration_mqtt_name_only_with_the_api():
+    assert "app.mt.eu.iot.mova-tech.com" not in entry.dns_names(wcfg())
+    assert "app.mt.eu.iot.mova-tech.com" in entry.dns_names(wcfg(integration_api=True))
+
+
+def test_dns_overrides_give_the_integration_names_integration_host():
     assert entry.dns_overrides(wcfg(integration_api=True)) == {}
     assert entry.dns_overrides(wcfg(integration_host="198.51.100.5")) == {}  # no API, no API name
     assert entry.dns_overrides(wcfg(integration_api=True, integration_host="198.51.100.5")) == {
-        "eu.iot.mova-tech.com": "198.51.100.5"}
+        "eu.iot.mova-tech.com": "198.51.100.5", "app.mt.eu.iot.mova-tech.com": "198.51.100.5"}
     assert entry.dns_overrides(wcfg(vendor="dreame", integration_api=True, integration_host="198.51.100.5")) == {
-        "eu.iot.dreame.tech": "198.51.100.5"}
+        "eu.iot.dreame.tech": "198.51.100.5", "app.mt.eu.iot.dreame.tech": "198.51.100.5"}
 
 
 def test_primary_ipv4_from_supervisor_network_info():

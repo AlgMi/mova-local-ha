@@ -28,13 +28,16 @@ Local DNS overrides (exact names, no wildcards needed). Only rewrite the names o
 |---|---|---|---|---|
 | `<SHARD>.mt.<REGION>.iot.mova-tech.com` (seen: shard `20000`) | `<HA_IP>` | robot MQTT | 19974 (TLS) | [unverified] |
 | `<REGION>.iot.mova-tech.com` | `<HA_IP>` | HA integration HTTP API (account type MOVA) | 13267 (TLS) | [observed] |
+| `app.mt.<REGION>.iot.mova-tech.com` | `<HA_IP>` | HA integration MQTT (account type MOVA), Tasshack v2.0.4+ | 19974 (TLS) | [Tasshack v2.0.5: protocol.py:1179, 1203] |
 | `<SHARD>.mt.<REGION>.iot.dreame.tech` (seen: shard `10000`) | `<HA_IP>` | robot MQTT, Dreame | 19973 (TLS) | [observed] on `dreame.vacuum.r9419h`, `dreame.vacuum.r9434j` |
 | `<REGION>.iot.dreame.tech` | `<HA_IP>` | HA integration HTTP API (account type Dreame) | 13267 (TLS) | [observed] |
+| `app.mt.<REGION>.iot.dreame.tech` | `<HA_IP>` | HA integration MQTT (account type Dreame), Tasshack v2.0.4+ | 19973 (TLS) | [observed] on `dreame.vacuum.r9419h` |
 | Tencent names (only for real-time video) | `<HUB_IP>` | robot's Tencent SDK | 8883, UDP 20002, 443 | see VIDEO.md §4 |
 
 Notes:
 - The robot learned its broker name and port (`bindDomain`) when it was paired with the vendor app. It keeps them. MOVA uses port 19974, Dreame uses 19973 [observed on `dreame.vacuum.r9419h`].
 - Upload URLs given to the robot carry `<HA_IP>` directly, so they need no DNS [observed].
+- Tasshack v2.0.5+ resolves the `app.mt.` name over Alibaba's HTTP DNS (`https://223.6.6.6/resolve`) first and uses the system resolver only when that fails, so the override alone does not catch it. Reject TCP 443 from the HA host to `223.6.6.6` and `223.5.5.5` [observed on `dreame.vacuum.r9419h`; Tasshack v2.0.5: protocol.py:1180-1202].
 - The robot's internet access should be blocked at the firewall once it is local, so it cannot reach the real cloud [unverified].
 - To return to the vendor cloud (firmware update, re-pair): disable the DNS overrides and power-cycle the robot. A Wi-Fi kick does not break an open TCP session to the real cloud [unverified].
 

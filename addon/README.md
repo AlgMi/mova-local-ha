@@ -23,9 +23,12 @@ Point these names at your Home Assistant host's IP address (`<HA_IP>`) in your l
 
 - `<SHARD>.mt.<REGION>.iot.mova-tech.com` (robot MQTT, port 19974)
 - `<REGION>.iot.mova-tech.com` (integration API, port 13267; only with `integration_api` on)
+- `app.mt.<REGION>.iot.mova-tech.com` (integration MQTT, port 19974; only with `integration_api` on, needed by Tasshack v2.0.4 and later)
 - for real-time video: the names in VIDEO.md §5.3 (the SDK's MQTT name holds your `tx_product_key` in lower case, three STUN names, one gateway name)
 
 Then make the robot use that DNS server (a router or DHCP setting). With `dns: on` the add-on answers these names itself on `<HA_IP>` port 53 (UDP) and refuses every other name; send only the robot, or only these names, to it. It is not a resolver for the house.
+
+Tasshack v2.0.5 and later look up `app.mt.<REGION>.iot.mova-tech.com` over Alibaba's HTTP DNS (`https://223.6.6.6/resolve`) before your DNS, and connect to the real broker when that lookup answers. Reject (not drop) TCP 443 from the Home Assistant host to `223.6.6.6` and `223.5.5.5` in your router: the lookup then fails at once and the integration uses your DNS. A drop works too, but adds a 3 s timeout to every connect. Without the rule the integration stays at "device unavailable" while its API calls still reach the add-on, and the add-on logs no CONNECT from it.
 
 Do not rewrite `*.dreame.tech`. Other Dreame devices in the house may still need the real Dreame cloud. To go back to the vendor cloud (firmware update, re-pairing), turn the overrides off and power-cycle the robot.
 
@@ -41,7 +44,7 @@ A Dreame r9419h was also seen asking `114.114.114.114` directly when the router 
 
 - `advertise_host`: the IP address of your Home Assistant host (`<HA_IP>`), as the robot sees it. Empty = the host's primary address, shown on the setup page.
 - `bind_host`: leave empty on Home Assistant OS. Set `0.0.0.0` when the robot reaches Home Assistant through a port forward, so `advertise_host` is not an address of this host. With the built-in hub, set this host's own address instead of `0.0.0.0` (see `hub_gateway_port` for the gateway). `0.0.0.0` opens the uploads and API ports on every interface of the host, and neither asks for a password: set `device_ip` so uploads come only from the robot, and block those ports on networks the robot is not on.
-- `integration_host`: leave empty unless Home Assistant cannot reach `advertise_host`, as with a port forward that only the robot passes through. It is the broker address the Tasshack integration is given, and the address its API name resolves to; empty = `advertise_host`.
+- `integration_host`: leave empty unless Home Assistant cannot reach `advertise_host`, as with a port forward that only the robot passes through. It is the address the integration's API and MQTT names resolve to with the built-in DNS and in the setup check, and the broker host in the device record (Tasshack v2.0.4 and later only take the port from it); empty = `advertise_host`.
 - `tls_cert_file`, `tls_key_file`: see above.
 - `device_id`: the robot's DID. If you leave it empty, the add-on learns it the first time the robot connects and keeps it.
 - `vendor`: the cloud the robot was paired with, `mova` (default) or `dreame`. A Dreame robot also needs `broker_port` 19973 and its own `device_model` and `device_name`.

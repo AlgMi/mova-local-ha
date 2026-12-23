@@ -9,7 +9,7 @@ The integration's side is documented from Tasshack `dreame_vacuum` itself.
 
 - Account type: MOVA. Country/region: `eu`. Username and password: anything; the add-on accepts every login [unverified].
 - DNS: `eu.iot.mova-tech.com` → `<HA_IP>`; the integration calls `https://eu.iot.mova-tech.com:13267/...` [observed].
-- The integration connects its own MQTT client to the `bindDomain` (`host:port`) from the device record (§3.3) [Tasshack: protocol.py:1114, 1135-1160].
+- The integration connects its own MQTT client to the `bindDomain` (`host:port`) from the device record (§3.3) [Tasshack: protocol.py:1114, 1135-1160]. Since v2.0.4 it takes only the port from `bindDomain` and connects to `app.mt.<REGION>.iot.mova-tech.com` (`.iot.dreame.tech` for account type Dreame). Since v2.0.5 it resolves that name over Alibaba's HTTP DNS (`https://223.6.6.6/resolve`) and falls back to the system resolver only when that fails (PROTOCOL.md §1) [Tasshack v2.0.5: protocol.py:1179-1203].
 - Two local patches to the integration are currently needed (§9).
 
 ## 2. HTTP conventions
@@ -66,7 +66,7 @@ Body `{"did": "<DID>"}`. Reply `data` = the device record [Tasshack: protocol.py
  "deviceInfo": {"model": "mova.vacuum.r2582a", "displayName": "<name>"}}
 ```
 - `masterUid` is the uid in the integration's MQTT subscription (PROTOCOL.md §4.2). Keep it at the configured value (default empty). Do not change it when the robot reports another uid [inferred from ].
-- `bindDomain` = `<host>:<port>` of our MQTT broker. The integration connects there [Tasshack: protocol.py:1135-1160]. The reference hard-codes port 19974 [observed]. Make it a config value.
+- `bindDomain` = `<host>:<port>` of our MQTT broker. The integration connects there [Tasshack: protocol.py:1135-1160]; v2.0.4+ uses only the port (§1). The reference hard-codes port 19974 [observed]. Make it a config value.
 - `property` is a JSON string. The integration reads `iotId` from it [Tasshack: protocol.py:1115-1119].
 - `did`: the reference sends an integer when numeric [observed]. The integration compares `str(d["did"])` in one place [Tasshack: protocol.py:1339].
 
@@ -148,7 +148,7 @@ Any other POST: `200 {"code":0,"success":true,"msg":null,"data":{}}`. Log the pa
 ## 4. Integration MQTT behaviour
 
 - Connect: see PROTOCOL.md §4.1, including the Will-QoS CONNECT quirk. Reconnect delay 1-15 s, keepalive 60 [Tasshack: protocol.py:1155-1160].
-- Subscribe: one topic, `/status/<DID>/<masterUid>/<MODEL>/<REGION>/` (for country `kr` also `/sg/`) [Tasshack: protocol.py:1066-1070].
+- Subscribe: one topic, `/status/<DID>/<masterUid>/<MODEL>/<REGION>/` (for country `kr` also `/sg/`) [Tasshack: protocol.py:1066-1070]. v2.0.5 subscribes `/status/<DID>/<masterUid>/<MODEL>/#` at QoS 2 instead, and reconnects when the SUBACK grants 128 or does not arrive within 10 s [Tasshack v2.0.5: protocol.py:1074, 1039, 1100].
 - Payload: JSON whose `data` is non-empty and has `method` and `params` [Tasshack: protocol.py:1102-1108; device.py:553-557].
 - Handled methods [Tasshack: device.py:558-590]:
   - `properties_changed`: known properties update entities; 6.3, 6.1, 6.5 and 6.13 go to the map manager.

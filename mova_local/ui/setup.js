@@ -8,7 +8,7 @@ const IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/i;
 
 // D3 recipes: copy-paste blocks for the exact names given and this machine's address, or a name's own address from
-// `overrides` (the API name answers integration_host). Nothing else goes in.
+// `overrides` (the integration's names answer integration_host). Nothing else goes in.
 function recipes(names, ip, overrides) {
   const at = n => (overrides || {})[n] || ip;
   const ok = (Array.isArray(names) ? names : []).filter(n => typeof n === "string" && HOST.test(n) && IPV4.test(at(n)));
